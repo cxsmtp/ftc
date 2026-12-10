@@ -4191,6 +4191,10 @@ Platform (ms)** — the net active time behind the **Record time on platform**
 setting. They are always there, and their cells are left **blank** on an event
 that does not record it, so a blank is never mistaken for a measured zero.
 
+The last two, **Percent** and **Max Points**, are filled on an overall board that
+ranks by percentages: the share of their own session's points the person scored,
+and the maximum it is a share of. On any other board they are left blank.
+
 Time to solve and time on platform each appear twice, once formatted as on
 screen and once in raw milliseconds, so you can sort or average the column in a
 spreadsheet.

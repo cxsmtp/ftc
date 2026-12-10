@@ -521,7 +521,11 @@ test.describe("v7.28.0 — the exported file, end to end", () => {
       // participant actually spent. The header is the contract with the human
       // reading the file (v7.15.8), which is why it is pinned exhaustively here.
       "Time on Platform", "Time on Platform (ms)",
+      // A board ranked by percentages: the share and the maximum it is a share
+      // of. Always present, blank on a points board (this one).
+      "Percent", "Max Points",
     ]);
+    expect(rows.every(r => r["Percent"] === "" && r["Max Points"] === ""), "a points board leaves both blank").toBe(true);
     expect(download.suggestedFilename()).toMatch(/^rankings-rankings-csv-.+-\d{4}-\d{2}-\d{2}\.csv$/);
 
     const byNick = Object.fromEntries(rows.map(r => [r.Nickname, r]));
@@ -631,6 +635,18 @@ test.describe("v7.28.0 — what the file contains", () => {
     expect(rows[59].Nickname).toBe("p59");
     // The expander row is markup, not data — it must not become a CSV row.
     expect(rows.some(r => /Show all/.test(r.Nickname || "")), "no chrome in the file").toBe(false);
+  });
+
+  test("a board ranked by percentages exports each row's percentage and maximum", async ({ page }) => {
+    const board = [
+      { ...wireRow({ id: "a", nick: "pctA", rank: 1, score: 50 }), percent: 100, maxPoints: 50 },
+      { ...wireRow({ id: "b", nick: "pctB", rank: 2, score: 100 }), percent: 66.6, maxPoints: 150 },
+    ];
+    await openMocked(page, { board });
+    const { rows } = await exportBoard(page, "main");
+    expect(rows.map(r => [r.Nickname, r.Score, r["Percent"], r["Max Points"]])).toEqual([
+      ["pctA", "50", "100", "50"], ["pctB", "100", "66.6", "150"],
+    ]);
   });
 
   test("a column sort re-orders the file, not just the screen", async ({ page }) => {

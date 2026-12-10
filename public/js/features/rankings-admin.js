@@ -705,6 +705,11 @@ const RANKINGS_CSV_HEADERS = [
   // the same one a benchmark row's rank uses — and it is the whole point of the
   // fix: a rendered `0s` here used to be indistinguishable from a measured zero.
   'Time on Platform', 'Time on Platform (ms)',
+  // PER-SESSION QUESTION SETS — an overall board ranked by percentages ranks on
+  // the share of each person's own session's maximum, so the file carries that
+  // share and the maximum beside the points (as the full export's rankings do).
+  // Unconditional, blank on a points board: the header never varies by event.
+  'Percent', 'Max Points',
 ];
 // The group board ranks TEAMS, so it has no identity columns (a team has no
 // surname — the v7.22.0 reasoning) and its score column is a MEAN. The penalty
@@ -781,6 +786,8 @@ export function exportRankingsCsv(key){
     // "measured zero" the same bytes; do not restore it as a defensive default.
     u.presenceMs==null?null:fmtSolveTime(u.presenceMs),
     u.presenceMs==null?null:u.presenceMs,
+    typeof u.percent==='number'?u.percent:null,
+    typeof u.percent==='number'?(Number(u.maxPoints)||0):null,
   ]);
   downloadCsv(`rankings-${_rkSlug(entry.label)}-${date}.csv`, RANKINGS_CSV_HEADERS, rows);
 }
