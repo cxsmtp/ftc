@@ -97,3 +97,17 @@ test("an event admin is refused", async () => {
     for (const k of [...SHARED, ...SUPERADMIN_ONLY].filter((k) => k !== "version")) expect(Object.keys(d), `refused: no ${k}`).not.toContain(k);
   } finally { await api.dispose(); }
 });
+
+test("the read has its own limiter: 30 a minute per address, then 429 (control: the first 30 answer)", async () => {
+  const csrf = (await (await fx.sa.get("/api/csrf-token")).json()).csrfToken;
+  const on = await fx.sa.post("/api/test/rate-limit-toggle", { headers: H(csrf), data: { enable: true } });
+  expect(on.ok()).toBeTruthy();
+  try {
+    const statuses = [];
+    for (let i = 0; i < 31; i++) statuses.push((await fx.sa.get("/api/admin/system-health")).status());
+    expect(statuses.slice(0, 30).every(s => s === 200), `the first 30 answer: ${statuses.join(",")}`).toBe(true);
+    expect(statuses[30], "the 31st is refused").toBe(429);
+  } finally {
+    await fx.sa.post("/api/test/rate-limit-toggle", { headers: H(csrf), data: { enable: false } });
+  }
+});

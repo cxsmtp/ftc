@@ -128,6 +128,7 @@ SIGTERM/SIGINT (not under `NODE_ENV=test`) and `uncaughtException` (exit 1): clo
 | marketing `_cache` | `routes/marketing-analytics.js` | the normalised filters, `_cacheKey` (the body depends on what was asked, never who: every holder reads the whole platform) | 30 s, 64 | TTL only |
 | `_auditCache` | `routes/audit.js` | actor, acting human, scope, sealed reveals, `req.url` | 5 s, 256 | TTL only |
 | `_metricsCache` | `server.js` | `/metrics` body | 1 s | TTL only |
+| backup-status `_cache` | `lib/backup-status.js` | folder + whether sized (only a superadmin's read sizes the newest backup) | 60 s (`BACKUP_STATUS_TTL_MS`), 16 | the folder's own mtime moving (a backup added or removed); TTL (lock: `tests/backup-status-cache.spec.js`) |
 | `_peerCache` | `lib/team-reports.js` | event id + scope (the managers' comparison: the reader's, or a manager's appointer's) | 5 min (`PEER_CACHE_MS`), 500 | TTL only (the compared events have ended) |
 | `_platformNameCache` | `lib/settings.js` | single value | process | `_invalidatePlatformNameCache()` (settings PATCH) |
 | platform-look `_cache` | `lib/platform-look.js` | single value | process | `setPlatformLook` (see the writer rule) |
@@ -1821,7 +1822,7 @@ README.md *Environment Variables* is canonical (DEVELOPMENT.md defers to it); up
 | `RATE_LIMIT_CSRF_PER_MIN`, `RATE_LIMIT_CONFIG_PER_MIN` | `120`, `120` | `/api/csrf-token`; `/api/config` and `/api/settings/appearance` (separate buckets) per IP |
 | `RATE_LIMIT_ALLOWLIST_IPS`; `LOG_SKIP_IPS` | unset | Exact IPs and IPv4 CIDRs (IPv6 CIDRs never match). Bypass limiters and scanner tracker; omit from access log |
 | `LOG_DIR`, `LOG_LEVEL` | `DATA_DIR/logs`, `info` | Log streams; minimum app-log level |
-| `BACKUP_DIR` | unset | A read-only mount of the host's backups folder; Settings → About & health counts them and dates the newest (`lib/backup-status.js`); unset: "not visible" |
+| `BACKUP_DIR` | unset | A read-only mount of the host's backups folder; Settings → About & health counts them and dates the newest (`lib/backup-status.js`; the newest is sized only for a superadmin, and the answer is kept 60 s per folder mtime by `backupStatusCached`); unset: "not visible" |
 | `BUILD_COMMIT`, `BUILD_TIME`, `RELEASE_CHANNEL` | unset | Baked into the release image (Dockerfile ARG/ENV, `.github/workflows/release-image.yml`); shown under About & health (`lib/build-info.js`); unset or malformed: unknown |
 | `LOG_CONSOLE_MIRROR`, `LOG_DISABLE_ACCESS` | on unless production; off | Mirror logs to stdout (off, a non-zero exit still replays recent errors to stderr); skip the access log |
 | `LOG_MIN_FREE_MB`, `_PCT` | `500`, `5` | Below this, delete the oldest rotated logs, never today's |
@@ -1861,7 +1862,7 @@ Registration shape: one default-exported `register(app[, deps])` per module (see
 | `smtp-settings` | Settings → Email (SMTP): the mail server in use (`GET /api/admin/smtp-settings`), its save, removal and the unsaved-values test |
 | `marketing-analytics` | `GET /api/admin/analytics/marketing`, the Marketing page's one read (`analytics.marketing`) |
 | `export-import`, `settings`, `events` | exports (incl. full event and person exports, the top-3 certificates ZIP, the join QR renderer); settings (incl. the platform look `PUT /api/admin/platform-look`, public `GET /api/settings/appearance`); audit-history reads |
-| `admin-misc` | alerts, retention, default CxOne, withdrawals, test-email, unsubscribed, the caller's own address (Use my current address), `GET /api/admin/system-health` (Settings → About & health; `settings.view`: coarse facts from server.js's `healthState` dep, never a path or driver message; database size, Node version and start time only for a superadmin; lock `tests/system-health.api.spec.js`) |
+| `admin-misc` | alerts, retention, default CxOne, withdrawals, test-email, unsubscribed, the caller's own address (Use my current address), `GET /api/admin/system-health` (Settings → About & health; `settings.view`, its own limiter after the guard: coarse facts from server.js's `healthState` dep, never a path or driver message; database size, Node version and start time only for a superadmin; lock `tests/system-health.api.spec.js`) |
 
 #### Inline in server.js
 

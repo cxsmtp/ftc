@@ -16,7 +16,7 @@ const { PLATFORM_VERSION, SERVER_STARTED_AT, DATA_DIR, UPLOADS_DIR } = require("
 const { decodeCxOneApiKey } = require("../lib/cxone");
 const { transporter, resolveSender, smtpHealthy, smtpLastCheck, withSmtpSlot } = require("../lib/email");
 const { BUILD_INFO } = require("../lib/build-info");
-const { backupStatus } = require("../lib/backup-status");
+const { backupStatusCached } = require("../lib/backup-status");
 const { getPlatformName } = require("../lib/settings");
 const { normaliseEmail, canonicaliseIp, ipAddressRange } = require("../lib/util");
 const { listOpenAlerts, ackAlert } = require("../lib/admin-alerts"); // v7.16.0 — operator alerts
@@ -45,6 +45,9 @@ function _canSetTrustedIps(req, perms, compId) {
 // deletion or an import needs. Registered AFTER the guards (v8.3.11 F3), so an
 // anonymous 401 never spends it.
 const cxoneWithdrawalLimit = rateLimit(60_000, 30, "cxone-withdrawal");
+// Settings → About & health reads the disks and the backups folder: bounded per
+// address, after the admin guard (an anonymous 401 drains nothing).
+const systemHealthLimit = rateLimit(60_000, 30, "system-health");
 // The id rides the BODY, never the path, so a realm account id never reaches
 // the access log (`_scrubLogPath` would otherwise need a rule for it).
 const CXONE_WITHDRAWAL_ACTION_SCHEMA = {
@@ -230,7 +233,7 @@ function _freeGib(dir) {
     return Math.round((s.bavail * s.bsize / _GIB) * 10) / 10;
   } catch (e) { swallowed("admin-misc:statfs", e); return null; }
 }
-app.get("/api/admin/system-health", requireAdmin, (req, res) => {
+app.get("/api/admin/system-health", requireAdmin, systemHealthLimit, (req, res) => {
   const h = typeof healthState === "function" ? healthState() : {};
   const smtp = smtpHealthy();
   const body = {
@@ -246,7 +249,9 @@ app.get("/api/admin/system-health", requireAdmin, (req, res) => {
     uploads_free_gib: _freeGib(UPLOADS_DIR),
     event_retention_days: EVENT_RETENTION_DAYS,
   };
-  const bk = backupStatus();
+  // The size walk is a superadmin's alone (only they are shown it), and the
+  // folder's answer is kept a minute (lib/backup-status.js backupStatusCached).
+  const bk = backupStatusCached(undefined, { withSize: !!req.session.isSuperAdmin });
   body.backups = bk.visible
     ? { visible: true, count: bk.count, newest_at: bk.newest_at, newest_complete: bk.newest_complete }
     : { visible: false, reason: bk.reason };

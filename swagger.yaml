@@ -18463,7 +18463,10 @@ paths:
         only: no path, driver message or secret. Needs `settings.view`. A
         superadmin also gets the database file's size, the Node version and the
         process start time; for every other reader those keys are absent. It
-        records nothing and is never cached (`Cache-Control: no-store`).
+        records nothing and is never cached (`Cache-Control: no-store`). The
+        backups folder's answer is kept server-side for up to 60 seconds while the
+        folder is unchanged, and the newest backup is sized for a superadmin only;
+        30 reads a minute per address (429 past it).
       responses:
         default: { $ref: '#/components/responses/UnexpectedError' }
         "500": { $ref: '#/components/responses/InternalError' }
