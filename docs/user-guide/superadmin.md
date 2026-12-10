@@ -14,9 +14,12 @@ using emailed codes). **Profile → How you sign in** changes either later.
 The **built-in superadmin** account is different. It is not an account on the
 Participants tab: it has no email address and no code, and signs in only with a
 password, so that someone can always get in when email is down. It gets a new
-random password every time the platform restarts. Whoever runs the platform can
-find the current password in the startup output or in a protected file inside
-the data folder.
+random password every time the platform restarts (on a server set up with the
+Podman installer, that includes each automatic update). Whoever runs the platform
+finds the current password in a protected file inside the data folder, which
+only the server's administrator (root) can read: on a Podman install,
+`sudo cat /srv/<app>/data/.superadmin-password`. Some setups also print it in
+the startup output; the Podman installer turns that off.
 
 To sign in with it, use the ordinary sign-in card: type the account's
 **username** (`superadmin` until you change it, any capitalisation) into the
@@ -44,8 +47,7 @@ username.
 > trying — and these rotations are themselves capped at about 6 per hour, so
 > an attacker can't keep you chasing a new one. When it happens you'll see a
 > log entry noting the superadmin password was rotated, and the new password
-> appears when the platform starts up and in the password file — update your
-> copy then.
+> is in the password file — read it again then.
 
 Only one browser can be signed in to the built-in account at a time. Signing
 in from another one signs the first out, and its popup says from which
