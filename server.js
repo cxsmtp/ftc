@@ -10945,8 +10945,22 @@ try {
 //    above already resolved the env into Express (false when off), so reusing
 //    its result keeps these checks in lockstep with the cookie logic at
 //    SECURE_COOKIE (which is also app.get("trust proxy")-derived).
-if (app.get("trust proxy") && (process.env.BASE_URL || "").startsWith("http://")) {
-  console.warn("WARNING: TRUST_PROXY is enabled but BASE_URL is http://. Browsers refuse to send Secure-flagged session cookies over HTTP; sessions will appear to drop. Use https:// in BASE_URL, or unset TRUST_PROXY for plain-HTTP dev.");
+//    It covers every cause of a Secure cookie, not TRUST_PROXY alone: NODE_ENV=production
+//    (the release image sets it) with an http:// BASE_URL left a fresh podman
+//    install where nobody could sign in and nothing said why. Not fatal: a browser
+//    on the server itself (http://localhost, an SSH tunnel) still gets the cookie.
+//    With the console mirror off (production) console.warn reaches only app.jsonl,
+//    so the line is also written to stderr, where an operator's journal shows it.
+if (SECURE_COOKIE && /^http:\/\//i.test(BASE_URL || "")) {
+  const why = [
+    process.env.NODE_ENV === "production" ? "NODE_ENV=production" : null,
+    app.get("trust proxy") ? "TRUST_PROXY is on" : null,
+  ].filter(Boolean).join(" and ");
+  const msg = `WARNING: BASE_URL is http:// but session cookies are Secure (${why}). Browsers do not send a Secure cookie back over plain HTTP, so sign-in will fail for everyone reaching ${BASE_URL} (only http://localhost is exempt). Serve the app through an HTTPS reverse proxy and set BASE_URL to its https:// address with TRUST_PROXY=1; for a plain-HTTP local trial only, unset NODE_ENV and TRUST_PROXY.`;
+  console.warn(msg);
+  if (!require("./lib/log").LOG_CONSOLE_MIRROR) {
+    try { fs.writeSync(2, msg + "\n"); } catch (e) { swallowed("server:boot-warning-stderr", e); }
+  }
 }
 // v8.13.3 (TP-1) — TRUST_PROXY=true TRUSTS EVERY HOP, so `req.ip` is the LEFTMOST
 // X-Forwarded-For entry: a value the CLIENT writes itself behind any proxy that
