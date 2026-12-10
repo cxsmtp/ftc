@@ -4397,7 +4397,9 @@ in, with everything its people did, whenever they did it, so the totals and the
 per-event table always add up. Events that have not started are not counted.
 Tick **Event types** to count only those types, or open **Events** to tick
 particular events. Dry runs (events tagged `test/dry run`) are never counted;
-the page says how many it left out.
+the page says how many it left out. One report counts at most 500 events: a
+range holding more says so, and asks for a shorter range, an event type or the
+events to count. Figures are at most 30 seconds old.
 
 **Who counts.** In each event, the people its boards count: staff are left out
 unless the event lets staff compete, and so are benchmark accounts, event admins

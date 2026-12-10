@@ -369,3 +369,53 @@ test("who may read it: administrators; never an event admin, a role without the 
   try { expect((await sad.api.get(`${URL}?kinds=tournament&from=2001-01-01&to=2002-01-01`)).status()).toBe(200); }
   finally { await sad.api.dispose(); }
 });
+
+test("the 30 s cache is keyed by the normalised filters: another spelling, order, junk parameter or the page's moving `to` is the same report", async () => {
+  // Witness: a cached answer is the SAME body, so its `generated_at` repeats; a
+  // fresh build stamps its own. Each read is a few ms apart, so two builds differ.
+  const gen = async (qs) => {
+    const r = await sa.get(`${URL}?${qs}`);
+    expect(r.status(), `${qs}: ${await r.text()}`).toBe(200);
+    await new Promise(res => setTimeout(res, 5));
+    return (await r.json()).generated_at;
+  };
+  const tag = `${Date.now()}`;   // a range nothing else in this file asks for
+  const first = await gen(`from=1998-02-03&to=1998-03-04&kinds=booth,program&_=${tag}a`);
+  expect(await gen(`kinds=program,booth&to=1998-03-04T00:00:00.000Z&from=1998-02-03T00:00:00Z&_=${tag}b`),
+    "another spelling of the same instants, the kinds reordered, a junk parameter: one build").toBe(first);
+  // CONTROL: a different filter is a different report.
+  expect(await gen(`from=1998-02-03&to=1998-03-04&kinds=booth`)).not.toBe(first);
+  // The page sends its current time as `to`: two reads a moment apart share one build.
+  const nowA = new Date().toISOString();
+  const a = await gen(`from=1998-02-05&to=${encodeURIComponent(nowA)}`);
+  const nowB = new Date(Date.now() + 7).toISOString();
+  expect(await gen(`from=1998-02-05&to=${encodeURIComponent(nowB)}`), "the page's moving `to` does not miss the cache").toBe(a);
+});
+
+test("a range holding more than the report's event bound is refused by name with the count, never built", async () => {
+  // 501 copies of one of this file's events, started in 1999 (a year nothing
+  // else here reads), inserted directly: building 501 through the doors would
+  // take minutes. Copies with no join link or code, and no members.
+  const LIMIT = 500;
+  withDb(db => {
+    const cols = db.prepare("PRAGMA table_info(competitions)").all().map(c => c.name);
+    const pick = cols.map(c => (c === "id" || c === "name" || c === "start_time") ? "?"
+      : (c === "self_enroll_token" || c === "join_code") ? "NULL" : c);
+    // Positional parameters follow the column order: id, name and start_time in theirs.
+    const order = cols.filter(c => c === "id" || c === "name" || c === "start_time");
+    const ins = db.prepare(`INSERT INTO competitions (${cols.join(", ")}) SELECT ${pick.join(", ")} FROM competitions WHERE id=?`);
+    db.transaction(() => {
+      for (let i = 0; i <= LIMIT; i++) {
+        const v = { id: `mkcap-${stamp}-${i}`, name: `MK cap ${stamp} ${i}`, start_time: new Date(Date.UTC(1999, 3, 1, 0, i)).toISOString() };
+        ins.run(...order.map(c => v[c]), W.E2.id);
+      }
+    })();
+  }, { readonly: false });
+  const r = await sa.get(`${URL}?from=1999-01-01&to=1999-12-31`);
+  expect(r.status(), await r.text()).toBe(400);
+  expect(await r.json()).toMatchObject({ code: "marketing_range_too_large", events: LIMIT + 1, limit: LIMIT });
+  // CONTROL: the same range narrowed to the bound is built.
+  const ok = await sa.get(`${URL}?from=1999-01-01&to=${encodeURIComponent(new Date(Date.UTC(1999, 3, 1, 0, LIMIT)).toISOString())}`);
+  expect(ok.status(), await ok.text()).toBe(200);
+  expect((await ok.json()).events.length).toBe(LIMIT);
+});

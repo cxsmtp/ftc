@@ -14122,7 +14122,7 @@ paths:
         "429": { $ref: '#/components/responses/TooManyRequests' }
         "401": { $ref: '#/components/responses/Unauthorized' }
         "403": { $ref: '#/components/responses/Forbidden' }
-        "400": { description: "`marketing_query_invalid` (a field not given once as text), `marketing_range_invalid` (a date that cannot be read, or a start not before the end), `marketing_kind_unknown`, `marketing_event_invalid`, `marketing_too_many_events`, or `query_param_repeated` (a repeated query parameter)." }
+        "400": { description: "`marketing_query_invalid` (a field not given once as text), `marketing_range_invalid` (a date that cannot be read, or a start not before the end), `marketing_kind_unknown`, `marketing_event_invalid`, `marketing_too_many_events`, `marketing_range_too_large` (the range, after the filters, holds more events than one report counts, 500: `events` is the count and `limit` the bound; nothing is built), or `query_param_repeated` (a repeated query parameter)." }
         "200":
           description: The figures.
           content:
