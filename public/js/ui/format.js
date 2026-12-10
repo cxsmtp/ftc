@@ -191,10 +191,13 @@ export function _fmtBytes(n){
 // with the glyph aria-hidden and a visually-hidden label carrying the meaning —
 // the medalTinted() pattern. Shared by the individual board, the "your
 // placement" banner and the team board so all three can never drift apart.
-export function solvedCell(allSolved){
+// `noun`: participant boards say "challenges" (the default), organiser boards
+// "questions" (the wording rule: organiser copy says question).
+export function solvedCell(allSolved, noun = 'challenges'){
+  const n = noun === 'questions' ? 'questions' : 'challenges';
   return allSolved
-    ? `<td class="lb-solved-col"><span class="lb-solved-pill"><span aria-hidden="true">${ICO.check}</span><span class="sr-only">All challenges solved</span></span></td>`
-    : `<td class="lb-solved-col"><span class="lb-unsolved" aria-hidden="true">—</span><span class="sr-only">Not all challenges solved</span></td>`;
+    ? `<td class="lb-solved-col"><span class="lb-solved-pill"><span aria-hidden="true">${ICO.check}</span><span class="sr-only">All ${n} solved</span></span></td>`
+    : `<td class="lb-solved-col"><span class="lb-unsolved" aria-hidden="true">—</span><span class="sr-only">Not all ${n} solved</span></td>`;
 }
 
 // Does this board entry earn a Gold, Silver or Bronze certificate? A place in the

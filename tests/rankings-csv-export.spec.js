@@ -649,6 +649,19 @@ test.describe("v7.28.0 — what the file contains", () => {
     ]);
   });
 
+  test("the organiser board's All Solved cell says questions to a screen reader (the participant board keeps challenges)", async ({ page }) => {
+    const board = [
+      wireRow({ id: "a", nick: "solvedA", rank: 1, score: 50, allSolved: true }),
+      wireRow({ id: "b", nick: "notB", rank: 2, score: 10 }),
+    ];
+    await openMocked(page, { board });
+    const srOf = (nick) => page.locator("#admin-rankings-body tr", { hasText: nick }).locator(".lb-solved-col .sr-only");
+    await expect(srOf("solvedA")).toHaveText("All questions solved");
+    await expect(srOf("notB")).toHaveText("Not all questions solved");
+    // CONTROL: the shared cell's participant default is unchanged.
+    expect(await page.evaluate(async () => (await import("/js/ui/format.js")).solvedCell(true))).toContain("All challenges solved");
+  });
+
   test("a column sort re-orders the file, not just the screen", async ({ page }) => {
     const board = [
       wireRow({ id: "a", nick: "alpha", rank: 1, score: 30, company: "Zeta Co" }),

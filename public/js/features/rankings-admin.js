@@ -818,7 +818,7 @@ export function renderLeaderboardTable(board,sortKey,boardKey,label){
   const regular=expanded?all:all.slice(0,RANKINGS_PAGE);
   // v7.15.0 — time and the all-solved mark are now separate columns; the mark
   // uses the shared solvedCell() so admin + participant views cannot drift.
-  const timeCell=u=>`<td class="rankings-time-cell">${fmtSolveTime(u.solveTimeMs)}</td>${solvedCell(u.allSolved)}`;
+  const timeCell=u=>`<td class="rankings-time-cell">${fmtSolveTime(u.solveTimeMs)}</td>${solvedCell(u.allSolved,'questions')}`;
   // v8.11.0 — built from the SAME list the header is, so a cell can never be
   // rendered under a column that is not there. All three row shapes below (the
   // regular rows, the late-entrant block and the benchmark block) call this one
@@ -886,7 +886,7 @@ export function renderLeaderboardTable(board,sortKey,boardKey,label){
 // own). Group scores render with one decimal (they're averages); individuals as
 // their whole-number score.
 export function renderGroupBoardTable(board,sortKey,boardKey,label){
-  const timeCell=e=>`<td class="rankings-time-cell">${fmtSolveTime(e.solveTimeMs)}</td>${solvedCell(e.allSolved)}`;
+  const timeCell=e=>`<td class="rankings-time-cell">${fmtSolveTime(e.solveTimeMs)}</td>${solvedCell(e.allSolved,'questions')}`;
   // ext-audit v7.20.9 (F9b) — the group board takes the SAME 50-row cap +
   // expander as the individual boards. v7.20.8 bounded the individual boards and
   // missed this one, and the reasoning that made the cap worth having applies
