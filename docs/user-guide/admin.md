@@ -2005,8 +2005,12 @@ question starts. Three rules hold it steady:
   remove it from the event.
 
 Each change is recorded on the event's History. Deleting a session a question was
-chosen for leaves it in the sessions still chosen; if none is left it is back in
-every session. Cloning an event keeps each question's sessions, matched by the
+chosen for leaves it in the sessions still chosen. If the delete would leave a
+question in no chosen session, it goes back to every session, so while no other
+session has started that is what happens; once another session has started the
+delete is refused, naming the question, because it would change that session's
+set (its maximum, percentages and who has finished) after the fact. Choose
+another session for the question with its **Sessions** chip first, then delete. Cloning an event keeps each question's sessions, matched by the
 sessions' order; a template does not record them.
 
 Three things the dialog will not let you do, and tells you why rather than

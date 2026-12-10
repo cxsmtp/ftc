@@ -25,7 +25,7 @@ const { enqueueCertificateDispatch } = require("../lib/certificate-dispatch"); /
 const { reconcileCompetitionMembership } = require("../lib/group-sync");
 const { sanitiseForLog, log } = require("../lib/log");
 const { now } = require("../lib/time");
-const { taskSessionsMap, decideTaskSessions, writeTaskSessions } = require("../lib/session-tasks");   // per-session question sets
+const { taskSessionsMap, decideTaskSessions, writeTaskSessions, sessionDeleteRefusal } = require("../lib/session-tasks");   // per-session question sets
 const { isQualifyingTask } = require("../lib/qualifying");
 // batch 7 — boundary schema (lib/validate.js); one source of truth for the
 // timeslot create + edit field-shape validation (create/edit can't drift).
@@ -378,6 +378,9 @@ module.exports = function register(app, { allParticipantsSolvedAll }) {
     if (hasSubs) return res.status(400).json({ error: "Cannot delete a session with existing submissions." });
     const hasHints = db.prepare("SELECT 1 FROM hint_reveals WHERE competition_id=? AND timeslot_id=? LIMIT 1").get(comp.id, ts.id);
     if (hasHints) return res.status(400).json({ error: "Cannot delete a session with existing hint reveals." });
+    // A question chosen for this session alone would go back to EVERY session
+    // (no row reads as every session): refused while another session has started.
+    { const r = sessionDeleteRefusal(db, comp.id, [ts.id], getCompetitionTimeslots(comp.id), timeslotStatus); if (r) return res.status(r.status).json(r.body); }
     const adminId = getAdminIdentity(req);
     const tsDeleteTxn = db.transaction(() => {
       db.prepare("DELETE FROM email_reminders WHERE competition_id=? AND timeslot_id=?").run(comp.id, ts.id);
@@ -472,6 +475,8 @@ module.exports = function register(app, { allParticipantsSolvedAll }) {
       }
       rows.push(ts);
     }
+    // Questions chosen only for deleted sessions would go back to every session.
+    { const r = sessionDeleteRefusal(db, comp.id, rows.map(t => t.id), getCompetitionTimeslots(comp.id), timeslotStatus); if (r) return res.status(r.status).json(r.body); }
 
     const adminId = getAdminIdentity(req);
     const stamp = now().toISOString();

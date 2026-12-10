@@ -7042,7 +7042,7 @@ paths:
                   updated_at: { type: string, description: "The competition's new updated_at, written by this transaction." }
         "400": { description: "Empty/oversized set, or a session that cannot be deleted — `error` names it, `timeslotId` identifies it. NOTHING was deleted." }
         "404": { description: "Competition not found, or a session id that does not belong to it. Nothing was deleted." }
-        "409": { description: "expectedUpdatedAt is stale — the competition changed. Nothing was deleted." }
+        "409": { description: "expectedUpdatedAt is stale — the competition changed; or `session_delete_widens_questions` — the delete would leave a question chosen only for deleted sessions in no chosen session (which reads as every session) while another session of the event has started; `error` names the questions and `questions` lists them (`id`, `title`). Nothing was deleted." }
         "403":
           description: >-
             `competitor_cannot_edit` — the caller competes in this event (see the
@@ -7107,6 +7107,17 @@ paths:
           content:
             application/json:
               schema: { type: object, additionalProperties: true, properties: { ok: { type: boolean } } }
+        "409":
+          description: >-
+            `session_delete_widens_questions` — a question chosen for this session
+            alone would be left in no chosen session, which reads as every session,
+            while another session of the event has started (its maximum, percentages
+            and finish would move after the fact). `error` names the questions and
+            `questions` lists them (`id`, `title`). With no other session started
+            the delete goes ahead and such a question is back in every session.
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: true, properties: { error: { type: string }, code: { type: string }, questions: { type: array, items: { type: object, additionalProperties: true } } } }
         "403":
           description: >-
             `competitor_cannot_edit` — the caller competes in this event (see the
