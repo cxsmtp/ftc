@@ -6,6 +6,36 @@ differently and what visible breakage was fixed. A version that changed nothing
 you or a participant would notice is not listed, so the version in the header
 is sometimes newer than the top entry.
 
+## 9.3.0 — 10 December 2026
+
+### New and changed
+
+- **Each event keeps its own questions.** For organisers: a question added to an event is that event's own copy, so editing it there never changes the bank or another event; deleting the event deletes its questions.
+- **The Question bank.** For organisers: the library is now the Question bank, filed by topic, with Save to bank to keep an event's question for reuse; participants still see challenges.
+- **One way in, one way out.** For organisers: inside an event, + Add from bank adds questions; on the Question bank, Add to events puts ticked questions into events.
+- **A New event page.** For organisers: one card per event type, each with its recommended setup and Start blank, then your own templates.
+- **Each session can ask its own questions.** For organisers: a Competition's sessions can each hold a different set of questions, and the event ranks per session, overall or both.
+- **Overall boards can rank by percentage.** For organisers: an overall board can rank each person by the share of their own session's points; certificates name the board they were won on and print the percentage.
+- **The clock starts at the first question.** For participants: in new Booth Events and Competitions a participant's time starts when they open their first challenge, not when they enter the event.
+- **Programs are graded.** For learners: finishing a Program gives a grade from Satisfactory to Excellent and a certificate naming it; under 60% offers Try again.
+- **Mail server settings in the app.** For superadmins: Settings → Email (SMTP) sets the mail server, with one test send and its status; the password is stored encrypted.
+- **About & health.** For admins: Settings shows this server's real health, backups and the latest release notes, and the version sits at the foot of the sidebar.
+- **Checkmarx One API audit.** For admins: Settings lists every Checkmarx One account action the platform took, in one searchable table.
+- **Staff teams.** For admins: keep a directory of colleagues and add a whole team to an event's team or as its organisers in one step.
+- **Marketing analytics.** For admins: one page shows the platform's reach across events, from records only: people, play, completion, certificates and leads.
+- **Settings grouped.** For admins: Settings lists its sections under People, Records and System, one section at a time.
+- **Teams is now Groups.** For organisers: the sidebar page for groups of participants is called Groups.
+- **Roles & permissions does more.** For superadmins: admin accounts' own actions (profile, history, block, unlock, sign-in code) are on Roles & permissions; roles change only there.
+- **Booth Events never create Checkmarx One accounts.** For organisers: a Booth Event has no Checkmarx One section, and changing an event to a Booth Event turns account creation off.
+- **A quieter admin screen.** For organisers: each event action has one place, in its workspace header or ⋯ menu, and the Events list keeps only Open and Delete.
+
+### Fixed
+
+- **Messages no longer hide a dialog's buttons.** For everyone: while a dialog is open, messages appear at the top of the screen instead of over its buttons.
+- **The score is shown once.** For participants: the challenge view shows the score in its play bar only, and a signed-in page no longer offers Back to Login.
+- **A deleted account leaves its staff teams.** For admins: deleting an account removes its address from every staff team.
+- **Percentage boards show the level before issue.** For participants: on a board ranked by percentage the certificate card names the level you would earn, with no score.
+
 ## 9.2.18 — 26 November 2026
 
 ### New and changed
