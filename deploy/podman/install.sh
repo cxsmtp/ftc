@@ -213,7 +213,10 @@ APP_USER="$APP-app"
 id -u "$APP_USER" >/dev/null 2>&1 \
   || useradd --system --user-group --no-create-home --home-dir "$ROOT" --shell /usr/sbin/nologin "$APP_USER"
 APP_UID="$(id -u "$APP_USER")"; APP_GID="$(id -g "$APP_USER")"
-SUBID_BASE="$(saved SUBID_BASE)"
+# The range already reserved for the app user wins (a RECONFIGURE=1 run rewrites
+# install.conf), then the one recorded there; a first run takes a free one.
+SUBID_BASE="$(sed -n "s/^$APP_USER:\([0-9]*\):.*/\1/p" /etc/subuid 2>/dev/null | head -n1)"
+[ -n "$SUBID_BASE" ] || SUBID_BASE="$(saved SUBID_BASE)"
 if [ -z "$SUBID_BASE" ]; then
   # The first free 65536 ids after every range /etc/subuid and /etc/subgid already hand out.
   SUBID_BASE="$(cat /etc/subuid /etc/subgid 2>/dev/null | awk -F: 'NF>=3 { e=$2+$3; if (e>m) m=e } END { m=(m<200000?200000:m); print m }')"
