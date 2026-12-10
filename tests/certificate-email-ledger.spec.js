@@ -573,7 +573,7 @@ test.describe("a shutdown waits for a certificate send in flight (sweep #352)", 
     const since = smtp.messages.length;
     const exit = childExit;
     const DELAY = 2000;
-    let token, stopAsked = false;
+    let token, stopAsked = false, spare = null;
     await sendPark.arm(DELAY);
     try {
       // The pass's own request is dropped once it is held, so nothing waits on the
@@ -588,6 +588,14 @@ test.describe("a shutdown waits for a certificate send in flight (sweep #352)", 
       expect(certMails(p.email, since), "PRECONDITION: nothing has reached the relay yet").toHaveLength(0);
       ac.abort();
       await pass;
+      // A connection open with no request on it (a client's or a load
+      // balancer's spare): the drain must not wait for it. Node's close() ends
+      // only connections idle after a response, so this one held the close until
+      // the 66 s header timeout, past the 20 s watchdog (exit 1), whenever a
+      // client happened to leave one.
+      spare = require("net").connect(PORT, "127.0.0.1");
+      await new Promise((ok, no) => { spare.once("connect", ok); spare.once("error", no); });
+      spare.on("error", () => {});
       stopAsked = true;
       const r = await sa.post("/api/test/shutdown", { confirm: "shutdown" }, await sa.h());
       expect(r.ok, `shutdown: ${r.status} ${r.text}`).toBe(true);
@@ -598,6 +606,7 @@ test.describe("a shutdown waits for a certificate send in flight (sweep #352)", 
       if (!stopAsked) await client().post("/api/test/certificate-send-delay", { delayMs: 0 }).catch(() => null);
     }
     const out = await settled(exit, 25000, "the server never exited");
+    if (spare) spare.destroy();
     await portFree();
     expect(out, `the drain finished and exited cleanly. Log:\n${childOut.slice(-1500)}`).toEqual({ code: 0, signal: null });
     expect(childOut, "the drain says it waited for the certificate pass").toMatch(/Shutdown complete \([^)]*certificates drained/);
