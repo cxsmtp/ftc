@@ -9945,7 +9945,9 @@ paths:
         the server's environment (SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS,
         EMAIL_FROM: `environment`). A relay saved in the app replaces the
         environment's as a whole; with none saved the environment's is used. The
-        password is never sent, in any form: only `password_set`. `saved` is the
+        password is never sent, in any form: only `password_set`; the username
+        only to a caller holding `ops.smtp` (a superadmin), every other reader
+        getting `username_set` in its place. `saved` is the
         saved relay (null when none), `password_unreadable` true while its saved
         password cannot be decrypted on this server (its key file is not part of
         backups, so after a restore or a move to another server; mail then goes
@@ -9975,7 +9977,7 @@ paths:
         mail already being sent finishes on the old relay. The password is stored
         encrypted (AES-256-GCM under `DATA_DIR/.smtp-key`) and never returned. An
         absent or empty `password` keeps the password in force only for the same
-        host and username, and only while this server can read it; otherwise it is
+        host, username, port and security mode, and only while this server can read it; otherwise it is
         refused `smtp_password_required` (a saved password is never sent to another
         host). No `username`: the relay takes mail without signing in.
         `security`: `starttls` requires the STARTTLS upgrade (unless the server's
@@ -10567,7 +10569,9 @@ paths:
         for a bank question (400 `save_to_bank_not_event`), a quick question (400
         `save_to_bank_qualifying`), a caller who competes in an event holding it
         (403 `competitor_cannot_edit`), an event admin for a question of an event
-        they do not organise (403), and a sealed answer the caller may not read
+        they do not organise (403), a caller who may see the question but not
+        edit it, such as another event's question shared with every organiser
+        (403 `event_admin_not_owner`), and a sealed answer the caller may not read
         (403). Recorded as the new question's `created` version with `via:
         save_to_bank`, naming the source (`saved_from`) and its event.
       parameters:
@@ -14340,7 +14344,8 @@ paths:
                 type: object
                 additionalProperties: true
                 properties:
-                  username: { type: string }
+                  username: { type: string, description: "Only for a caller holding ops.smtp (a superadmin); absent otherwise." }
+            username_set: { type: boolean, description: "For a caller without ops.smtp, in place of `username`: whether one is set." }
                   is_default: { type: boolean }
         "400": { $ref: '#/components/responses/QueryParamRepeated' }
         "401": { description: "Not signed in as an admin." }
@@ -14378,7 +14383,8 @@ paths:
                 additionalProperties: true
                 properties:
                   ok: { type: boolean }
-                  username: { type: string }
+                  username: { type: string, description: "Only for a caller holding ops.smtp (a superadmin); absent otherwise." }
+            username_set: { type: boolean, description: "For a caller without ops.smtp, in place of `username`: whether one is set." }
                   changed: { type: boolean }
         "400": { description: "`{code}` one of `username_invalid`, `username_length`, `username_charset`, `username_at_sign`, `username_taken`." }
         "401": { description: "Not signed in as an admin." }
@@ -20373,7 +20379,7 @@ components:
         port: { description: "1 to 65535, a number or its digits as text.", oneOf: [{ type: integer, minimum: 1, maximum: 65535 }, { type: string, pattern: '^[0-9]{1,5}$' }] }
         security: { type: string, enum: [starttls, tls] }
         username: { type: string, maxLength: 254, description: "Empty: the relay takes mail without signing in." }
-        password: { type: string, description: "Write-only, at most 512 characters. Absent or empty: keep the password in force (same host and username only)." }
+        password: { type: string, description: "Write-only, at most 512 characters. Absent or empty: keep the password in force (same host, username, port and security only)." }
         sender: { type: string, format: email, maxLength: 254, description: "A bare address; the name shown is the platform name." }
     SmtpSettingsView:
       type: object

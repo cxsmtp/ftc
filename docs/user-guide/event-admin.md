@@ -279,8 +279,8 @@ section without touching the bank or any other event. A later change to the bank
 question does not reach your event's copy. **+ New question** inside the event
 makes a question that belongs to the event from the start. Your event's own
 questions cannot be added to another event; add the bank question instead — or
-press **Save to bank** in an event question's menu, which copies it into the bank
-as a new bank question of yours (later changes to either do not reach the other).
+press **Save to bank** in an event question's menu (on a question you may edit),
+which copies it into the bank as a new bank question of yours (later changes to either do not reach the other).
 
 The bank is organised by **topic**: filter by one with the **Topic** box, and
 file a question under one in its editor's **Topic and sharing** row (**+ New

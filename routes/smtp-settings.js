@@ -4,7 +4,9 @@
 //
 //   GET    /api/admin/smtp-settings       the relay in force and where it comes
 //                                         from (settings.view: every reader of
-//                                         Settings sees the server in use)
+//                                         Settings sees the server in use; the
+//                                         USERNAME only a holder of ops.smtp,
+//                                         others `username_set`)
 //   PUT    /api/admin/smtp-settings       save a relay (ops.smtp: superadmin only,
 //                                         not grantable)
 //   DELETE /api/admin/smtp-settings       remove the saved relay, back to the
@@ -19,7 +21,9 @@
 //
 // A SAVED PASSWORD IS SENT ONLY TO THE RELAY IT WAS SAVED FOR. A save or a test
 // that leaves the password box empty keeps the password in force only when the
-// host and username are unchanged; otherwise the password must be typed. Without
+// host, username, port AND security mode are unchanged (a port or a security
+// mode is a different service, and `none` would send it in the clear); otherwise
+// the password must be typed. Without
 // this rule a superadmin's typo, or anyone holding the session for a minute,
 // could send the relay's password to a host of their choosing.
 //
@@ -39,24 +43,31 @@ const email = require("../lib/email");
 
 const _NON_SECRET = ["host", "port", "security", "sender"];
 
-/** What every reader of the Email section is shown. Never a password. */
+/**
+ * What every reader of the Email section is shown. Never a password, and the
+ * USERNAME (half a credential, which the audit never records either) only to a
+ * holder of `ops.smtp`, who may change the relay; any other reader is told only
+ * whether one is set (`username_set`).
+ */
 function _view(req) {
   const cfg = email.effectiveSmtpConfig();
   const saved = cfg ? cfg.saved : store.readStoredSmtp(db);
   const last = email.smtpLastCheck();
   const health = email.smtpHealthy();
-  let canEdit = false;
-  try { canEdit = require("../lib/rbac").actorPermissions(req).perms.has("ops.smtp") && !req.session?.impersonator; }
+  let holdsSmtp = false;
+  try { holdsSmtp = require("../lib/rbac").actorPermissions(req).perms.has("ops.smtp"); }
   catch (e) { swallowed("smtp-settings:can-edit", e); }
+  const canEdit = holdsSmtp && !req.session?.impersonator;
+  const user = (u) => holdsSmtp ? { username: u } : { username_set: !!u };
   return {
     in_use: cfg ? {
       source: cfg.source,
-      host: cfg.host, port: cfg.port, security: cfg.security, username: cfg.username,
+      host: cfg.host, port: cfg.port, security: cfg.security, ...user(cfg.username),
       sender: cfg.sender, sender_source: cfg.sender_source,
       password_set: !!cfg.password,
     } : null,
     saved: saved ? {
-      host: saved.host, port: saved.port, security: saved.security, username: saved.username,
+      host: saved.host, port: saved.port, security: saved.security, ...user(saved.username),
       sender: saved.sender, password_set: !!saved.password_enc, saved_at: saved.saved_at,
     } : null,
     password_unreadable: !!(cfg && cfg.password_unreadable),
@@ -80,27 +91,32 @@ function _staleVersion(req) {
   return (ev || null) !== store.storedSmtpVersion(db);
 }
 
+/** Is relay `a` the same service as the values `v`: host (any case), username, port and security mode. */
+function _sameRelay(a, v) {
+  return String(a.host).toLowerCase() === String(v.host).toLowerCase() && a.username === v.username
+    && String(a.port) === String(v.port) && String(a.security) === String(v.security);
+}
+
 /**
  * The password a save or test will use: the typed one; none when there is no
- * username; else the one in force, only for the same host and username (the
- * saved ciphertext is kept as it is when it is that one). Returns
- * `{password, keepEnc}` or `{refuse}`.
+ * username; else the one in force, only for the same host, username, port and
+ * security mode (`_sameRelay`; the saved ciphertext is kept as it is when it is
+ * that one). Returns `{password, keepEnc}` or `{refuse}`.
  */
 function _resolvePassword(v) {
   if (!v.username) return { password: "" };
   if (v.password) return { password: v.password };
   const cur = email.effectiveSmtpConfig();
   const saved = cur && cur.saved;
-  if (saved && saved.password_enc && !cur.password_unreadable && cur.source === "app"
-      && saved.host.toLowerCase() === v.host.toLowerCase() && saved.username === v.username) {
+  if (saved && saved.password_enc && !cur.password_unreadable && cur.source === "app" && _sameRelay(saved, v)) {
     return { password: cur.password, keepEnc: saved.password_enc };
   }
-  if (cur && cur.password && cur.host.toLowerCase() === v.host.toLowerCase() && cur.username === v.username) {
+  if (cur && cur.password && _sameRelay(cur, v)) {
     return { password: cur.password };
   }
   return { refuse: true };
 }
-const _PASSWORD_REQUIRED = "Enter the password. A saved password is used again only for the same host and username, and only when this server can read it.";
+const _PASSWORD_REQUIRED = "Enter the password. A saved password is used again only for the same host, username, port and security, and only when this server can read it.";
 
 module.exports = function register(app) {
   app.get("/api/admin/smtp-settings", requireAdmin, requirePermission("settings.view"), (req, res) => {

@@ -79,6 +79,38 @@ test.describe("Save to bank", () => {
     await eaApi.dispose(); await sa.dispose();
   });
 
+  test("seeing a question is not enough: an organiser who may view another event's question (shared with every organiser) but not edit it is refused", async () => {
+    const { api: sa, csrf: saCsrf } = await apiLogin("superadmin");
+    const mine = await makeCompetition(sa, saCsrf, "stb-v-mine");
+    const theirs = await makeCompetition(sa, saCsrf, "stb-v-theirs");
+    const ea = await makeParticipant(sa, saCsrf, "stb-v-ea");
+    await grantEventAdmin(sa, saCsrf, mine.id, ea.id);
+    const { api: eaApi, csrf: eaCsrf } = await apiLogin(ea.email, PARTICIPANT_PASS);
+    // Another event's own question, shared with every organiser (`public-domain`),
+    // written in directly: the tag is a bank question's in the app.
+    const shared = await makeTask(sa, saCsrf, "stb-v-shared", { competitionId: theirs.id, correct_answer: "their-key" });
+    {
+      const Database = require("better-sqlite3");
+      const w = new Database(TEST_DB_PATH);
+      try { w.prepare("INSERT INTO task_tags (task_id, tag) VALUES (?, 'public-domain')").run(shared.id); } finally { w.close(); }
+    }
+    const view = await eaApi.get(`/api/admin/tasks/${shared.id}/versions`);
+    expect(view.status(), `PRECONDITION: the organiser may view it: ${await view.text()}`).toBe(200);
+    const edit = await eaApi.put(`/api/admin/tasks/${shared.id}`, { headers: H(eaCsrf), data: { title: "x" } });
+    expect(edit.status(), "PRECONDITION: but not edit it").toBe(403);
+    const before = ro(db => db.prepare("SELECT COUNT(*) n FROM tasks WHERE title=?").get(shared.title).n);
+    const r = await save(eaApi, eaCsrf, shared.id);
+    expect(r.status(), await r.text()).toBe(403);
+    expect((await r.json()).code).toBe("event_admin_not_owner");
+    expect(ro(db => db.prepare("SELECT COUNT(*) n FROM tasks WHERE title=?").get(shared.title).n), "nothing was copied").toBe(before);
+    // CONTROL: their own event's question (which they may edit) saves.
+    const own = await makeTask(sa, saCsrf, "stb-v-own", { competitionId: mine.id });
+    const ok = await save(eaApi, eaCsrf, own.id);
+    expect(ok.ok(), await ok.text()).toBeTruthy();
+    expect(row((await ok.json()).id).created_by_id).toBe(ea.id);
+    await eaApi.dispose(); await sa.dispose();
+  });
+
   test("refusals: a bank question, a quick question, another organiser's event, a sealed key, a competitor", async () => {
     const { api: sa, csrf: saCsrf } = await apiLogin("superadmin");
     const mine = await makeCompetition(sa, saCsrf, "stb-mine");

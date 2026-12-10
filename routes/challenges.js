@@ -1803,7 +1803,10 @@ app.post("/api/admin/tasks", requireAdmin, csrfProtection, (req, res) => {
 // never a link and never an overwrite of the bank question it came from. Gates,
 // in order: 404; not an event's question (400 `save_to_bank_not_event`); the
 // competitor lock (a competitor may not take a copy of a question their event
-// holds); scope (`taskViewDenied`: a question of an event the caller organises);
+// holds); scope (`taskViewDenied`), then EDIT rights on the source
+// (`taskEditDenied`: its author, or an organiser of the event that owns it) —
+// seeing a question, such as another event's question shared with every
+// organiser, is not enough to copy its answer key into the bank as one's own;
 // the seal (a key the caller may not read is not theirs to copy); a quick
 // question (400 `save_to_bank_qualifying`: an event's own, by rule). The new
 // question belongs to whoever saved it (`created_by_id`), or to the source's
@@ -1816,7 +1819,7 @@ app.post("/api/admin/tasks/:id/save-to-bank", requireAdmin, csrfProtection, (req
   if (!src.owner_competition_id) return res.status(400).json({ error: "This question is already in the Question bank.", code: "save_to_bank_not_event" });
   { const _cmp = refuseCompetitor(res, competitorTaskEditDenied(db, competitorIds(req), src.id)); if (_cmp) return _cmp; }
   {
-    const denied = taskViewDenied(req, src);
+    const denied = taskViewDenied(req, src) || taskEditDenied(req, src);
     if (denied) return res.status(403).json({ error: denied.message, code: denied.code });
   }
   {
