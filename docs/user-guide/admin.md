@@ -818,7 +818,10 @@ cannot add questions there; the template keeps the questions it does not
 remove. You can also save a running event as a template from its workspace:
 **⋯ → Save as template** keeps its type, settings, tags and questions (its
 planned length, also after **End Now**), never its people, scores, dates or
-qualifying questions. A template never holds a Checkmarx One key, so an event
+qualifying questions. A template has no sessions, so a Competition's sessions,
+and the sessions each question was chosen for, are left behind; the dialog and
+the confirmation name them, and each event made from the template gets its
+sessions added afresh. A template never holds a Checkmarx One key, so an event
 that creates accounts with its own key gives a template with Checkmarx One
 accounts off; the dialog and the message that confirms it say so. **Save as
 template** refuses a question held by an event you compete in, naming it. An event admin can spin up templates but not make or change
