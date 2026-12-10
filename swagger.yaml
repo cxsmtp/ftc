@@ -14344,8 +14344,7 @@ paths:
                 type: object
                 additionalProperties: true
                 properties:
-                  username: { type: string, description: "Only for a caller holding ops.smtp (a superadmin); absent otherwise." }
-            username_set: { type: boolean, description: "For a caller without ops.smtp, in place of `username`: whether one is set." }
+                  username: { type: string }
                   is_default: { type: boolean }
         "400": { $ref: '#/components/responses/QueryParamRepeated' }
         "401": { description: "Not signed in as an admin." }
@@ -14383,8 +14382,7 @@ paths:
                 additionalProperties: true
                 properties:
                   ok: { type: boolean }
-                  username: { type: string, description: "Only for a caller holding ops.smtp (a superadmin); absent otherwise." }
-            username_set: { type: boolean, description: "For a caller without ops.smtp, in place of `username`: whether one is set." }
+                  username: { type: string }
                   changed: { type: boolean }
         "400": { description: "`{code}` one of `username_invalid`, `username_length`, `username_charset`, `username_at_sign`, `username_taken`." }
         "401": { description: "Not signed in as an admin." }
@@ -20397,7 +20395,8 @@ components:
             host: { type: string }
             port: { type: integer, minimum: 1, maximum: 65535 }
             security: { type: string, enum: [starttls, tls] }
-            username: { type: string }
+            username: { type: string, description: "Only for a caller holding ops.smtp (a superadmin); absent otherwise." }
+            username_set: { type: boolean, description: "For a caller without ops.smtp, in place of the username: whether one is set." }
             sender: { type: string }
             sender_source: { type: string, enum: [app, environment, default], description: "`default`: EMAIL_FROM gives no usable address." }
             password_set: { type: boolean }
@@ -20409,7 +20408,8 @@ components:
             host: { type: string }
             port: { type: integer, minimum: 1, maximum: 65535 }
             security: { type: string, enum: [starttls, tls] }
-            username: { type: string }
+            username: { type: string, description: "Only for a caller holding ops.smtp (a superadmin); absent otherwise." }
+            username_set: { type: boolean, description: "For a caller without ops.smtp, in place of the username: whether one is set." }
             sender: { type: string }
             password_set: { type: boolean }
             saved_at: { type: string, format: date-time, nullable: true }
