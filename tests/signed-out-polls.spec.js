@@ -151,12 +151,16 @@ test("after another tab of the browser found the session ended, this tab asks th
   await other.goto("/");
   await expect(other.locator("#tasks-page")).toHaveClass(/active/, { timeout: 20000 });
   await quiet(page); await quiet(other);
+  // Recorded from before the session ends: the other tab may ask the session
+  // check on its own (its monitor's tick, once the first tab's note lands)
+  // before the test's request, which is the behaviour under test too; a
+  // recorder started after it would see nothing on a loaded machine.
+  const rec = recorder(other);
 
   expect(endSessions(f.p.id), "PRECONDITION: the session existed").toBeGreaterThan(0);
   await fire(page, "/api/status");                 // this tab learns it from a refusal
   await signedOut(page);
 
-  const rec = recorder(other);
   await fire(other, "/api/status");
   await signedOut(other);
   await other.waitForTimeout(1000);

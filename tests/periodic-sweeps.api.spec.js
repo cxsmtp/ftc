@@ -379,7 +379,9 @@ test.describe("v8.8.15 — the staging and uploads sweeps run on a timer", () =>
       "server.js starts the reaper with the gate": /startEventRetentionReaper\(\s*\{\s*isHealthy\s*:\s*_instanceInService\s*\}\s*\)/.test(srv)
         && (srv.match(/\bstartEventRetentionReaper\s*\(/g) || []).length === 1,
       "the test hook asks the same gate": /opts\.isHealthy\s*=\s*_instanceInService\s*;[\s\S]*sweepExpiredEvents\(\s*opts\s*\)/.test(hook),
-      "the manual purge is handed the gate and passes it": /require\("\.\/routes\/admin-misc"\)\(\s*app\s*,\s*\{\s*isHealthy\s*:\s*_instanceInService\s*\}\s*\)/.test(srv)
+      // The deps object may carry other keys after the gate (About & health's
+      // healthState); the gate itself must be the one _instanceInService.
+      "the manual purge is handed the gate and passes it": /require\("\.\/routes\/admin-misc"\)\(\s*app\s*,\s*\{\s*isHealthy\s*:\s*_instanceInService\s*[,}]/.test(srv)
         && /sweepExpiredEvents\(\s*\{[^}]*\bisHealthy\b[^}]*\}\s*\)/.test(manual),
       "every caller of the retention pass is one of those (server.js: the hook; admin-misc: the manual route)":
         (srv.match(/\bsweepExpiredEvents\s*\(/g) || []).length === 1 && (misc.match(/\bsweepExpiredEvents\s*\(/g) || []).length === 1,

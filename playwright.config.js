@@ -134,6 +134,19 @@ process.env.UPLOADS_DIR = path.join(__dirname, `uploads-test-worker-${PORT_BASE}
 const CROSS_BROWSER = process.env.CROSS_BROWSER === "1";
 const LIB_PATH = "/tmp/pw-libs/usr/lib/x86_64-linux-gnu";
 
+// The browser's environment. Its character type is always UTF-8: Chromium on
+// Linux names a download in the locale's character set, and with no locale set
+// (a bare container, a CI job) every name holding a letter outside ASCII
+// (张伟, José) comes out as "download", so tests of file names in any script
+// would fail for a reason no user's browser has. Only the character type is
+// set (LC_CTYPE), so the browser's language and formats stay as they were; an
+// LC_ALL that is not UTF-8 would override it and is left out.
+const BROWSER_ENV = (() => {
+  const env = { ...process.env, LD_LIBRARY_PATH: LIB_PATH, LC_CTYPE: "C.UTF-8" };
+  if (env.LC_ALL && !/utf-?8/i.test(env.LC_ALL)) delete env.LC_ALL;
+  return env;
+})();
+
 // v8.12.4 — LONGEST FILES FIRST, SO THE WORKERS FINISH TOGETHER.
 //
 // Playwright queues spec files ALPHABETICALLY (collectFiles sorts by name, and
@@ -264,7 +277,7 @@ module.exports = defineConfig({
     // ~223 assertions in the suite already opt into something longer.
     actionTimeout: 20_000,
     navigationTimeout: 30_000,
-    launchOptions: { env: { ...process.env, LD_LIBRARY_PATH: LIB_PATH } },
+    launchOptions: { env: BROWSER_ENV },
   },
   // Project matrix:
   //   • chromium (always): full regression suite. Default `npm test`.
@@ -292,7 +305,7 @@ module.exports = defineConfig({
           // fan-out), software rendering, and no animations. (launchOptions
           // replaces the global one, so re-supply the NSS-libs env shim.)
           launchOptions: {
-            env: { ...process.env, LD_LIBRARY_PATH: LIB_PATH },
+            env: BROWSER_ENV,
             firefoxUserPrefs: {
               "dom.ipc.processCount": 1,
               "fission.autostart": false,
@@ -453,7 +466,7 @@ module.exports = defineConfig({
       // mouse) on these projects.
       ...(() => {
         const X = /cross-(browser|device)\.spec\.js$/;
-        const env = { ...process.env, LD_LIBRARY_PATH: LIB_PATH };
+        const env = BROWSER_ENV;
         const classicScrollbars = { env, ignoreDefaultArgs: ["--hide-scrollbars"] };
         const macChromeUA = devices["Desktop Chrome"].userAgent.replace("Windows NT 10.0; Win64; x64", "Macintosh; Intel Mac OS X 10_15_7");
         const macFirefoxUA = devices["Desktop Firefox"].userAgent.replace("Windows NT 10.0; Win64; x64", "Macintosh; Intel Mac OS X 10.15");

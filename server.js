@@ -6111,7 +6111,7 @@ require("./routes/users")(app); // RBAC — Users & roles (admin accounts, custo
 // diagnostic, and the unsubscribed-list view + re-subscribe now live in
 // routes/admin-misc.js, registered here in one call.
 require("./routes/admin-misc")(app, { isHealthy: _instanceInService,
-  // Settings → Backups & health reads the same facts the gate does, each apart.
+  // Settings → About & health reads the same facts the gate does, each apart.
   healthState: () => ({ integrity: _dbIntegrityOk, schema: _dbSchemaOk, maintenance: _maintenanceState().active }) });
 // Settings → Email (SMTP): the mail relay in force, saved in the app or from the
 // environment (routes/smtp-settings.js).
@@ -11004,6 +11004,7 @@ portCheck.once('error', (err) => {
 // call server.close() for a graceful drain. Previously `docker stop` hard-
 // killed after the 10 s grace window, cutting off in-flight submissions.
 let _httpServer = null;
+let _requestsInFlight = 0;
 portCheck.once('listening', () => {
   portCheck.close(() => {
     // ext-audit v7.20.9 (F7) — only NOW has this process shown it is not a
@@ -11079,6 +11080,12 @@ portCheck.once('listening', () => {
     });
     _httpServer.keepAliveTimeout = 65_000;
     _httpServer.headersTimeout   = 66_000;
+    // Requests in flight, for the shutdown drain: a response still being written
+    // holds the close, as it should; a connection with none does not (below).
+    _httpServer.on('request', (_req, res) => {
+      _requestsInFlight++;
+      res.once('close', () => { _requestsInFlight--; });
+    });
     // infra audit (#6): the portCheck pre-bind only narrows the race — between
     // portCheck.close() above and app.listen() another process can grab the
     // port (classic TOCTOU). Without an 'error' listener on the real server the
@@ -11196,7 +11203,19 @@ function gracefulShutdown(signal, exitCode = 0) {
     };
     drainAndClose();
   };
-  if (_httpServer) _httpServer.close(finish); else finish();
+  if (_httpServer) {
+    _httpServer.close(finish);
+    // close() ends only the keep-alive connections idle after a response. One
+    // that is open with no request at all (a client's or a load balancer's
+    // spare, opened ahead of use) would hold it until the 66 s header timeout,
+    // so past the 20 s watchdog: the drain then never runs and the exit is 1.
+    // Once no request is in flight, every connection left is such a one.
+    const sweepIdle = setInterval(() => {
+      if (_requestsInFlight > 0) return;
+      try { _httpServer.closeAllConnections(); } catch (_err) { swallowed("server:close-connections", _err); }
+    }, 250);
+    sweepIdle.unref();
+  } else finish();
 }
 if (process.env.NODE_ENV !== "test") {
   process.on("SIGTERM", () => gracefulShutdown("SIGTERM"));
