@@ -940,7 +940,7 @@ html[data-theme="light"] .hint-heading{color:var(--badge-yellow-fg)}
    #modal-box and #invite-overlay convention. Pre-v6.10.0 the
    actions row was wrap-only with no justify-end; visually the
    primary button drifted to the left on wide cards. */
-#profile-overlay .profile-actions,#admin-profile-overlay .admin-profile-actions{display:flex;gap:10px;flex-wrap:wrap;justify-content:flex-end}
+#profile-overlay .profile-actions,#profile-gate-overlay .profile-actions,#admin-profile-overlay .admin-profile-actions{display:flex;gap:10px;flex-wrap:wrap;justify-content:flex-end}
 html[data-theme="light"] #profile-overlay .profile-card,html[data-theme="light"] #admin-profile-overlay .admin-profile-card{box-shadow:var(--shadow-3)}
 
 /* v6.21.0 — self-enrollment link overlay (admin): the card, the link field with
@@ -4854,6 +4854,7 @@ body.mcf #qa-playbar{display:none!important}
 #lb-me-banner{position:sticky;bottom:12px;z-index:5}
 #lb-me-banner .lb-me-card{border-radius:var(--r-m);border:1px solid var(--accent);background:var(--surface);box-shadow:var(--sh-2)}
 #lb-me-banner .lb-me-card tr.me td{background:var(--accent-soft)}
+#lb-me-banner .lb-me-absent{margin:0;padding:12px 16px;color:var(--text-2)}
 .lb-live-pill{font-family:var(--font-text);letter-spacing:var(--label-track);text-transform:var(--label-case);font-size:var(--label-size)}
 
 /* THE CERTIFICATE CARD. The thumbnail is the brand object, pinned to Signature

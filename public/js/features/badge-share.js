@@ -138,6 +138,8 @@ export async function openBadgeShare(compId){
         <strong>Downloading is private.</strong> Your certificate page becomes public only if you
         choose to share it — and it then names you and is built to be found by search engines
         and link previews. Nothing is published until you press Share or Copy post &amp; open LinkedIn.
+        <strong>Sharing is for good:</strong> once published, the page stays public and you cannot
+        unpublish it; only the organisers can take it down, by revoking the certificate.
       </p>`}
       ${data.grade?`<p class="badge-claim-note badge-grade-note">
         <strong>Your grade: ${esc(data.grade.label)} (${esc(data.grade.percent)}).</strong> It is printed on the certificate.
@@ -459,10 +461,16 @@ export function programStandingHtml(prog){
         <p class="cert-cta-sub">${esc(String(g.points))} of ${esc(String(g.max))} points.${att} ${_GRADE_TIP}</p>
       </div>`;
   }
+  // Try again is promised only where the route takes it (`canRetake`); anywhere
+  // else the card says why not in the server's own words (`retakeRefused`, from
+  // lib/program-grade.js retakeRefusal), never a reason guessed here. The
+  // closed attempt's answers stay in the organisers' records (program_attempts):
+  // participants have no history view, so the card says so plainly.
+  const why=(prog.retakeRefused&&prog.retakeRefused.message)||'It cannot be taken again now.';
   return `
     <div class="cert-cta-text">
-      <p class="cert-cta-title">${ICO.medal||''} Your grade: ${esc(g.percent)} &mdash; try the quiz again</p>
-      <p class="cert-cta-sub">${esc(String(g.points))} of ${esc(String(g.max))} points. A certificate needs ${esc(String(pass))}% or more.${prog.canRetake?' Try again starts every challenge afresh; your answers so far are kept in your history.':' The program is not running now, so it cannot be taken again.'}${att}${prev} ${_GRADE_TIP}</p>
+      <p class="cert-cta-title">${ICO.medal||''} Your grade: ${esc(g.percent)}${prog.canRetake?' &mdash; try the quiz again':''}</p>
+      <p class="cert-cta-sub">${esc(String(g.points))} of ${esc(String(g.max))} points. A certificate needs ${esc(String(pass))}% or more.${prog.canRetake?' Try again starts every challenge afresh; the organisers keep a record of this attempt&rsquo;s answers.':` ${esc(why)}`}${att}${prev} ${_GRADE_TIP}</p>
     </div>
     ${prog.canRetake?'<button type="button" class="btn" data-action="program-retake">Try again</button>':''}`;
 }
@@ -475,7 +483,7 @@ export async function startProgramRetakeFlow(compId){
   if(!compId)return false;
   const go=await showModal({
     title:'Try the program again?',
-    message:'<p>Every challenge starts afresh and your grade is counted again from zero. Your answers so far are kept in your history. Your answers to quick questions stay as they are.</p>',
+    message:'<p>Every challenge starts afresh and your grade is counted again from zero. The organisers keep a record of this attempt&rsquo;s answers and grade. Your answers to quick questions stay as they are.</p>',
     confirmText:'Try again', confirmClass:'', cancelText:'Cancel',
   });
   if(!go)return false;

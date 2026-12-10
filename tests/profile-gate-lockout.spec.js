@@ -145,3 +145,32 @@ test("v7.23.0: the gate renders no duplicate element ids", async ({ page }) => {
   expect(dupes, `duplicate element ids while the profile gate is open: ${dupes.join(", ")}`).toEqual([]);
   await api.dispose();
 });
+
+test("the gate's one way out is Sign out: it ends the session through the ordinary sign-out, and Escape still closes nothing", async ({ page }) => {
+  // A person who cannot give the details now (a shared booth tablet, the wrong
+  // account) used to be stuck in front of an undismissable dialog. Sign out is
+  // its one other button; the gate stays otherwise undismissable.
+  const { api, csrf } = await saCtx();
+  const u = await participantMissing(api, csrf, "company", "signout");
+  const tok = (await (await page.request.get("/api/csrf-token")).json()).csrfToken;
+  const li = await codeLogin(page.request, u.email, H(tok));
+  expect(li.ok(), await li.text()).toBeTruthy();
+  await page.goto("/");
+  const overlay = page.locator("#profile-gate-overlay");
+  await overlay.waitFor({ state: "visible", timeout: 20000 });
+
+  // Negative control first: Escape leaves the gate where it is.
+  await page.keyboard.press("Escape");
+  await expect(overlay, "Escape does not dismiss the gate").toBeVisible();
+  const signOut = overlay.getByRole("button", { name: "Sign out" });
+  await expect(signOut).toBeVisible();
+
+  const logout = page.waitForRequest((r) => r.method() === "POST" && new URL(r.url()).pathname === "/api/logout");
+  await signOut.click();
+  await logout;
+  await page.waitForSelector("#login-page.active", { timeout: 20000 });
+  await expect(overlay, "after the reload nobody is signed in, so no gate").toHaveCount(0);
+  const st = await (await page.request.get("/api/session/status")).json();
+  expect(st.active, "the session really ended").not.toBe(true);
+  await api.dispose();
+});

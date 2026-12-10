@@ -193,6 +193,9 @@ function _syncEventLook(id){
 export function showPage(id){
   _liftBootMask();
   if(!(S._pendingJoinToken||S._arrivedViaJoin))setEventLook(null);
+  // A dead join link's line belongs to the sign-in card: leaving it clears it
+  // (features/self-enroll.js showDeadJoinNote).
+  if(id!=='login-page'){const dn=document.getElementById('join-dead-note');if(dn){dn.hidden=true;dn.textContent='';}}
   // v8.12.6 — a page change supersedes an in-flight challenge OPEN (S._taskViewGen,
   // core/state.js). Bumped at BOTH page-change doors: from the challenge list or
   // detail every participant route reaches showPage only after a showMain today,

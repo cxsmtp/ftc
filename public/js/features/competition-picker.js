@@ -973,15 +973,14 @@ export function showCompetitionsPage(){
  *
  * Confirmed first, and the copy says what is and is not lost: the score is
  * preserved by the absence-row path the server reuses, so re-joining is
- * lossless — but a Booth Event with a full ceiling may not have a place left,
- * which is the one consequence they cannot undo alone.
+ * lossless (there is no limit on how many people join, operator ruling).
  */
 export async function leaveCompetition(){
   const comp=S.myCompetitions.find(c=>c.id===S.currentCompetitionId);
   if(!comp)return;
   const ok=await showModal({
     title:'Leave this event?',
-    message:`You'll be removed from <strong>${esc(comp.name)}</strong>. Anything you've already solved is kept, so you can re-join later — but if the event has a limit on how many people can join themselves, your place may be taken by then.`,
+    message:`You'll be removed from <strong>${esc(comp.name)}</strong>. Anything you've already solved is kept, so you can re-join later.`,
     confirmText:'Leave event',
     confirmClass:'danger',
     cancelText:'Stay',
@@ -1157,7 +1156,7 @@ export function showPendingApprovalPage(eventName){
         <div style="margin-bottom:12px;display:flex;justify-content:center;color:var(--accent2)"><svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 2h12"/><path d="M6 22h12"/><path d="M6 2v6l6 4-6 4v6"/><path d="M18 2v6l-6 4 6 4v6"/></svg></div>
         <h2 style="margin-bottom:8px">Account Pending Approval</h2>
         <p style="color:var(--muted);margin-bottom:16px">Your registration is complete. An administrator will review your account shortly.${eventName?` Once it is approved you join <strong>${esc(eventName)}</strong> at your next sign-in.`:''}</p>
-        <p class="pending-approval-note">Try logging in again later — once your account is approved, you'll be able to access the platform. An approval notification email may also be sent (best-effort), but login is the authoritative signal.</p>
+        <p class="pending-approval-note">Try signing in again later. Once your account is approved, signing in takes you in. We may also email you when it is approved, but signing in is the sure way to check.</p>
         <button class="btn secondary" style="margin-top:20px" data-action="show-page" data-page="login-page">Back to Login</button>
       </div>
     </div>`);

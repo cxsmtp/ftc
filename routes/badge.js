@@ -1918,6 +1918,9 @@ module.exports = function register(app) {
           percent: formatGradePercent(st.grade.permille), band: st.grade.band, label: st.grade.label, passed: st.grade.passed,
         } : null,
         canRetake: !!st.grade && !refused,
+        // Why not, in the route's own words, so the card never promises a retry
+        // it cannot give nor guesses the reason (null where it can, or with no grade).
+        retakeRefused: refused ? { code: refused.code, message: refused.error } : null,
         // Closed attempts (Try again), oldest first: the grade each ended on.
         previousAttempts: closedAttemptGrades(comp.id, userId).map(a => ({
           attempt: a.attempt_no, points: a.points, max: a.max_points, permille: a.grade_permille,
