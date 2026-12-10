@@ -1536,7 +1536,7 @@
       "route": "/",
       "visual_anchor": ".picker-modal",
       "auth": "superadmin",
-      "route_script": "apiLogin superadmin ; goto / ; waitFor #admin-page ; tab competitions ; waitFor #admin-comp-body tr ; fill #comp-search Test Upcoming ; click #admin-comp-body tr:has-text('Test Upcoming') td:nth-child(1) ; waitFor #ws-record ; click #ws-quick .ws-more-btn ; waitFor #kebab-portal.open ; click #kebab-portal [data-action=comp-assign-challenges] ; waitFor .picker-modal",
+      "route_script": "apiLogin superadmin ; goto / ; waitFor #admin-page ; tab competitions ; waitFor #admin-comp-body tr ; fill #comp-search Test Upcoming ; click #admin-comp-body tr:has-text('Test Upcoming') td:nth-child(1) ; waitFor #ws-record ; section admin-tasks-tab ; waitFor #add-tasks-to-comp-btn ; click #add-tasks-to-comp-btn ; waitFor .picker-modal",
       "files": {
         "markup": {
           "path": "public/js/features/challenges-admin.js",
