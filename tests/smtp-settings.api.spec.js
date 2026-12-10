@@ -132,3 +132,55 @@ test("a save is validated field by field and nothing is stored when it is refuse
     expect((await del.json()).in_use.source).toBe("environment");
   } finally { await sa.api.dispose(); }
 });
+
+test("the saved password is reused only for the same host, username, port AND security; the username is shown only to ops.smtp", async () => {
+  const sa = await apiLogin("superadmin");
+  const ad = await apiLogin(U.admin.email, PARTICIPANT_PASS);
+  const cu = await apiLogin(U.custom.email, PARTICIPANT_PASS);
+  const USER = `relay-user-${Date.now().toString(36)}`;
+  const saved = { ...VALID, username: USER };
+  let version = null;
+  try {
+    const s0 = await sa.api.put("/api/admin/smtp-settings", { headers: H(sa.csrf), data: { ...saved, password: "Relay-Pass-1", expectedVersion: null } });
+    expect(s0.status(), await s0.text()).toBe(200);
+    version = (await s0.json()).version;
+    // The box left empty on a changed port, or a changed security mode: the
+    // password must be typed (it would go to another service otherwise).
+    for (const [what, change] of [["port", { port: 2525 }], ["security", { security: "tls", port: 465 }], ["security alone", { security: "tls" }]]) {
+      const r = await sa.api.put("/api/admin/smtp-settings", { headers: H(sa.csrf), data: { ...saved, ...change, expectedVersion: version } });
+      expect(r.status(), `${what}: ${await r.text()}`).toBe(400);
+      expect((await r.json()).code, what).toBe("smtp_password_required");
+      const t = await sa.api.post("/api/admin/smtp-settings/test", { headers: H(sa.csrf), data: { ...saved, ...change, to: "x@acme.test" } });
+      expect(t.status(), `test, ${what}: ${await t.text()}`).toBe(400);
+      expect((await t.json()).code, `test, ${what}`).toBe("smtp_password_required");
+    }
+    // CONTROL: the same relay with the box empty keeps the password.
+    const keep = await sa.api.put("/api/admin/smtp-settings", { headers: H(sa.csrf), data: { ...saved, sender: "other@acme.test", expectedVersion: version } });
+    expect(keep.status(), await keep.text()).toBe(200);
+    const kb = await keep.json();
+    version = kb.version;
+    expect(kb.in_use).toMatchObject({ source: "app", username: USER, password_set: true });
+
+    // The username: a superadmin (ops.smtp) reads it; a Settings reader without
+    // ops.smtp is told only that one is set, and the value is nowhere in the answer.
+    const sg = await (await sa.api.get("/api/admin/smtp-settings")).json();
+    expect(sg.in_use.username).toBe(USER);
+    expect(sg.saved.username).toBe(USER);
+    for (const [who, s] of [["admin", ad], ["custom role", cu]]) {
+      const g = await s.api.get("/api/admin/smtp-settings");
+      const text = await g.text();
+      expect(g.status(), `${who}: ${text}`).toBe(200);
+      expect(text, `${who}: the username is not in the answer`).not.toContain(USER);
+      const b = JSON.parse(text);
+      expect(Object.keys(b.in_use), who).not.toContain("username");
+      expect(b.in_use.username_set, who).toBe(true);
+      expect(b.saved.username_set, who).toBe(true);
+    }
+  } finally {
+    // Back to the environment's relay, whatever the test left saved.
+    version = (await (await sa.api.get("/api/admin/smtp-settings")).json()).version;
+    const del = await sa.api.delete("/api/admin/smtp-settings", { headers: H(sa.csrf), data: { expectedVersion: version } });
+    expect(del.status(), `restore the environment's relay: ${await del.text()}`).toBe(200);
+    for (const s of [sa, ad, cu]) await s.api.dispose();
+  }
+});

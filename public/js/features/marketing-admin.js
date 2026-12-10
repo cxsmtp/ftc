@@ -128,6 +128,15 @@ export async function fetchMarketing() {
   } catch (_) { r = null; d = null; }
   if (mySeq !== S._mkFetchSeq) return;   // a newer choice is on its way
   _mk.loading = false;
+  if (r && d && d.code === 'marketing_range_too_large') {
+    // Not a failure to retry: the range counts too many events for one report.
+    // Say so, and how to narrow it (the filter bar above).
+    _mk.data = null; _mk.failed = false;
+    _setStatus('');
+    setSafeHtml(document.getElementById('mk-body'), `<p class="mk-empty card" role="status">${esc(d.error || 'This range holds too many events for one report. Choose a shorter range, an event type, or the events to count.')}</p>`);
+    _renderTable();
+    return;
+  }
   if (!r || !r.ok || !d || d.ok !== true) {
     _mk.data = null; _mk.failed = true;
     _setStatus('');

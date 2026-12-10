@@ -1326,7 +1326,8 @@ old name in their subject and body; only new batches pick the new one up.
 ## The mail server (SMTP)
 
 **Settings → Email (SMTP) → Mail server (SMTP)** shows the server every email
-goes through: its host and port, the connection's security, the username,
+goes through: its host and port, the connection's security, the username
+(shown to superadmins only; anyone else sees whether one is set),
 whether a password is set (never the password), the sender address, the
 server's last health check, and for each value whether it was **set in the
 app** or comes **from the server's environment** (the `SMTP_HOST`, `SMTP_PORT`,
@@ -1341,7 +1342,8 @@ To change it, fill in the form under the facts:
   clear unless the server's operator allowed it for local development.
 - **Username** empty means the server takes mail without signing in.
 - **Password** is stored encrypted and never shown again. Leave it empty to
-  keep the current one: that works only for the same host and username, so a
+  keep the current one: that works only for the same host, username, port and
+  security, so a
   saved password is never sent to another server. Saving for the first time
   with the box empty copies the environment's password into the app, after
   which the server's operator can remove it from the environment.

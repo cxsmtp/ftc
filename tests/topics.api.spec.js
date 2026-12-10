@@ -192,6 +192,68 @@ test.describe("Topics — an event admin's scope", () => {
   });
 });
 
+test.describe("Topics — a scoped creator's rename, and the move's version bump", () => {
+  test("a scoped creator renames their topic only while every question filed there is theirs to edit; a global admin always may", async () => {
+    const { api: sa, csrf: saCsrf } = await apiLogin("superadmin");
+    const mine = await makeCompetition(sa, saCsrf, "topics-rn-mine");
+    const ea = await makeParticipant(sa, saCsrf, "topics-rn-ea");
+    await grantEventAdmin(sa, saCsrf, mine.id, ea.id);
+    const { api: eaApi, csrf: eaCsrf } = await apiLogin(ea.email, PARTICIPANT_PASS);
+    const own = await mkTopic(eaApi, eaCsrf, uniq("EA rn topic"));
+    // Their own question and their event's own question: both theirs to edit.
+    const q = await makeTask(eaApi, eaCsrf, "topic-rn-own", { topic_id: own });
+    const evq = await makeTask(sa, saCsrf, "topic-rn-event", { competitionId: mine.id, topic_id: own });
+    expect(ro(db => db.prepare("SELECT owner_competition_id FROM tasks WHERE id=?").get(evq.id)).owner_competition_id,
+      "PRECONDITION: the event owns that question").toBe(mine.id);
+    expect(taskTopic(q.id)).toBe(own);
+    const n1 = uniq("EA rn ok");
+    const ok = await eaApi.put(`/api/admin/topics/${own}`, { headers: H(eaCsrf), data: { name: n1 } });
+    expect(ok.ok(), `CONTROL: every question there is theirs, so it renames: ${await ok.text()}`).toBeTruthy();
+    // A superadmin's question (which the event admin cannot edit) is filed there.
+    const hidden = await makeTask(sa, saCsrf, "topic-rn-hidden", { topic_id: own });
+    expect(taskTopic(hidden.id)).toBe(own);
+    const row = (await (await eaApi.get("/api/admin/topics")).json()).find(x => x.id === own);
+    expect(row.can_manage, "the list withholds the rename").toBe(false);
+    expect(String(row.manage_refusal || "")).toMatch(/somebody else/);
+    const refused = await eaApi.put(`/api/admin/topics/${own}`, { headers: H(eaCsrf), data: { name: uniq("EA rn no") } });
+    expect(refused.status()).toBe(409);
+    expect(await refused.json()).toMatchObject({ code: "topic_held_outside_scope", questions: 1 });
+    expect(topicRow(own).name, "the name is unchanged").toBe(n1);
+    // CONTROL: a global admin renames it regardless.
+    const n2 = uniq("SA rn");
+    expect((await sa.put(`/api/admin/topics/${own}`, { headers: H(saCsrf), data: { name: n2 } })).ok()).toBeTruthy();
+    expect(topicRow(own).name).toBe(n2);
+    await eaApi.dispose(); await sa.dispose();
+  });
+
+  test("moving questions out of a deleted topic moves their version, so an editor opened before it 409s its stale save", async () => {
+    const { api: sa, csrf: saCsrf } = await apiLogin("superadmin");
+    const from = await mkTopic(sa, saCsrf, uniq("Move from"));
+    const to = await mkTopic(sa, saCsrf, uniq("Move to"));
+    const q = await makeTask(sa, saCsrf, "topic-move", { topic_id: from });
+    // The version an editor opened now would send (set, so the check applies).
+    const t0 = new Date(Date.now() - 60_000).toISOString();
+    {
+      const Database = require("better-sqlite3");
+      const w = new Database(TEST_DB_PATH);
+      try { w.prepare("UPDATE tasks SET updated_at=? WHERE id=?").run(t0, q.id); } finally { w.close(); }
+    }
+    const del = await sa.delete(`/api/admin/topics/${from}`, { headers: H(saCsrf), data: { move_to: to } });
+    expect(del.ok(), await del.text()).toBeTruthy();
+    expect(taskTopic(q.id), "PRECONDITION: the question moved").toBe(to);
+    const after = ro(db => db.prepare("SELECT updated_at FROM tasks WHERE id=?").get(q.id)).updated_at;
+    expect(after, "the move bumped the question's version").not.toBe(t0);
+    const stale = await sa.put(`/api/admin/tasks/${q.id}`, { headers: H(saCsrf), data: { title: uniq("stale"), expectedUpdatedAt: t0 } });
+    expect(stale.status(), "the editor's stale save is refused").toBe(409);
+    expect((await stale.json()).conflict).toBe(true);
+    expect(taskTopic(q.id), "still filed where it was moved").toBe(to);
+    // CONTROL: a save naming the current version goes through.
+    const fresh = await sa.put(`/api/admin/tasks/${q.id}`, { headers: H(saCsrf), data: { title: uniq("fresh"), expectedUpdatedAt: after } });
+    expect(fresh.ok(), await fresh.text()).toBeTruthy();
+    await sa.dispose();
+  });
+});
+
 test.describe("Topics — participants and the question's topic field", () => {
   test("a topic is the participant's category; the copy takes its bank question's topic; no topic falls back to tags", async () => {
     const { api: sa, csrf: saCsrf } = await apiLogin("superadmin");

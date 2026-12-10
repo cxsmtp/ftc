@@ -10,7 +10,7 @@ import { DIFF_PTS, ICO } from "../ui/icons.js";
 import { hideLoading, showLoading, showSkeletonCards } from "../ui/loading.js";
 import { showModal } from "../ui/modal.js";
 import { applyReveal, showMain } from "../ui/nav.js";
-import { highlightCodeElement, renderRich, stripHtml } from "../ui/richtext.js";
+import { highlightCodeElement, renderRich } from "../ui/richtext.js";
 import { showCongrats, showThanks, showToast } from "../ui/toast.js";
 import { renderCertificateCta } from "./badge-share.js";
 import { buildTapConfirm, choiceTapApplies, enterTapChrome, markChosen, markTried, prepareTapCard, refitTapCardIfPending, releaseTapChrome, renderTapCard, resetTapCard, setTapBusy, syncTapMulti, updateTapAttempts } from "./choice-tap.js";
@@ -736,13 +736,13 @@ function _taskMatchesQuery(t,q){
   return hay.includes(q);
 }
 
-// A card's excerpt is the question's PROSE: a code block is the challenge's
-// evidence, not its summary, and stripped to text it read as a run of
-// punctuation ("app.get('/orders', async (req, res) => {…"). Inline code stays,
-// as it is part of a sentence.
-export function _cardExcerpt(desc){
-  const prose=String(desc||'').replace(/<pre\b[\s\S]*?<\/pre>/gi,' ');
-  return stripHtml(prose).replace(/\s+/g,' ').trim();
+// A card's excerpt is the question's PROSE, made by the SERVER (`excerpt` on
+// GET /api/tasks, lib/sanitise.js `taskListExcerpt`): plain text, code blocks
+// dropped, bounded. The list never carries the full description, as on a
+// first-open clock that would let every question be read before its clock
+// starts; the challenge's own read carries it.
+export function _cardExcerpt(t){
+  return String((t&&t.excerpt)||'').replace(/\s+/g,' ').trim();
 }
 
 export function renderTasks(diff){
@@ -790,7 +790,7 @@ export function renderTasks(diff){
       </div>
       <h3><button type="button" class="card-open" aria-label="${srLabel}">${esc(t.title)}</button></h3>
       ${renderCategories(_cats,{cls:'on-card'})}
-      <p>${esc(_cardExcerpt(t.description))}</p>
+      <p>${esc(_cardExcerpt(t))}</p>
     </div>`;}).join(''));
   // v7.20.11 — say how many, and say WHY the list is short.
   //

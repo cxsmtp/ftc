@@ -3175,7 +3175,7 @@ paths:
                   properties:
                     id: { type: string }
                     title: { type: string }
-                    description: { type: string }
+                    excerpt: { type: string, description: "What the challenge card draws: the description's prose as plain text (code blocks dropped, whitespace collapsed), cut at a word to at most 200 characters with an ellipsis. The list never carries the full description: on an event whose solve clock starts at a challenge's first open it would let every question be read before its clock starts. GET /api/tasks/{id} carries it." }
                     difficulty: { type: string, enum: [easy, medium, hard] }
                     categories:
                       type: array
@@ -9964,7 +9964,9 @@ paths:
         the server's environment (SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS,
         EMAIL_FROM: `environment`). A relay saved in the app replaces the
         environment's as a whole; with none saved the environment's is used. The
-        password is never sent, in any form: only `password_set`. `saved` is the
+        password is never sent, in any form: only `password_set`; the username
+        only to a caller holding `ops.smtp` (a superadmin), every other reader
+        getting `username_set` in its place. `saved` is the
         saved relay (null when none), `password_unreadable` true while its saved
         password cannot be decrypted on this server (its key file is not part of
         backups, so after a restore or a move to another server; mail then goes
@@ -9994,7 +9996,7 @@ paths:
         mail already being sent finishes on the old relay. The password is stored
         encrypted (AES-256-GCM under `DATA_DIR/.smtp-key`) and never returned. An
         absent or empty `password` keeps the password in force only for the same
-        host and username, and only while this server can read it; otherwise it is
+        host, username, port and security mode, and only while this server can read it; otherwise it is
         refused `smtp_password_required` (a saved password is never sent to another
         host). No `username`: the relay takes mail without signing in.
         `security`: `starttls` requires the STARTTLS upgrade (unless the server's
@@ -10483,7 +10485,11 @@ paths:
       summary: Rename a topic
       description: >-
         Renames the topic, under the name rules of the create. Only a global admin
-        or the organiser who made the topic (403 `topic_not_yours`). Every question
+        or the organiser who made the topic (403 `topic_not_yours`); an organiser
+        scoped to their events renames it only while every question filed under it
+        is one they may edit (their own, or one of their events' own), else 409
+        `topic_held_outside_scope` with the count of the others (the list's
+        `can_manage` is false with that reason). Every question
         filed under it, events' own copies included, shows the new name at once.
         Audited as an orphaned `topic` event `edited` with the old and new names.
       parameters:
@@ -10519,7 +10525,7 @@ paths:
         "400": { description: "`topic_name_invalid` (see the create)." }
         "403": { description: "`topic_not_yours`, or the CSRF token was refused (see CsrfRefused)." }
         "404": { description: "`topic_not_found`." }
-        "409": { description: "`topic_exists`: another topic has that name." }
+        "409": { description: "`topic_exists`: another topic has that name. — OR `topic_held_outside_scope` (`questions`: how many): a scoped organiser's topic holds questions they may not edit." }
     delete:
       tags: [Admin - Challenges]
       summary: Delete a topic
@@ -10530,7 +10536,9 @@ paths:
         questions go first: another topic's id, or null for no topic. Only a global
         admin may move questions (`can_move` in the refusal); the organiser who made
         a topic may delete it only once it is empty. Only a global admin or the
-        topic's creator may delete it (403 `topic_not_yours`). Audited as an
+        topic's creator may delete it (403 `topic_not_yours`). Each moved question's
+        `updated_at` moves too, so an editor opened before the move gets 409 on a
+        stale save (`expectedUpdatedAt`). Audited as an
         orphaned `topic` event `deleted`, with how many questions moved and where.
       parameters:
         - { name: id, in: path, required: true, schema: { type: string } }
@@ -10580,7 +10588,9 @@ paths:
         for a bank question (400 `save_to_bank_not_event`), a quick question (400
         `save_to_bank_qualifying`), a caller who competes in an event holding it
         (403 `competitor_cannot_edit`), an event admin for a question of an event
-        they do not organise (403), and a sealed answer the caller may not read
+        they do not organise (403), a caller who may see the question but not
+        edit it, such as another event's question shared with every organiser
+        (403 `event_admin_not_owner`), and a sealed answer the caller may not read
         (403). Recorded as the new question's `created` version with `via:
         save_to_bank`, naming the source (`saved_from`) and its event.
       parameters:
@@ -14135,7 +14145,7 @@ paths:
         "429": { $ref: '#/components/responses/TooManyRequests' }
         "401": { $ref: '#/components/responses/Unauthorized' }
         "403": { $ref: '#/components/responses/Forbidden' }
-        "400": { description: "`marketing_query_invalid` (a field not given once as text), `marketing_range_invalid` (a date that cannot be read, or a start not before the end), `marketing_kind_unknown`, `marketing_event_invalid`, `marketing_too_many_events`, or `query_param_repeated` (a repeated query parameter)." }
+        "400": { description: "`marketing_query_invalid` (a field not given once as text), `marketing_range_invalid` (a date that cannot be read, or a start not before the end), `marketing_kind_unknown`, `marketing_event_invalid`, `marketing_too_many_events`, `marketing_range_too_large` (the range, after the filters, holds more events than one report counts, 500: `events` is the count and `limit` the bound; nothing is built), or `query_param_repeated` (a repeated query parameter)." }
         "200":
           description: The figures.
           content:
@@ -18480,7 +18490,10 @@ paths:
         only: no path, driver message or secret. Needs `settings.view`. A
         superadmin also gets the database file's size, the Node version and the
         process start time; for every other reader those keys are absent. It
-        records nothing and is never cached (`Cache-Control: no-store`).
+        records nothing and is never cached (`Cache-Control: no-store`). The
+        backups folder's answer is kept server-side for up to 60 seconds while the
+        folder is unchanged, and the newest backup is sized for a superadmin only;
+        30 reads a minute per address (429 past it).
       responses:
         default: { $ref: '#/components/responses/UnexpectedError' }
         "500": { $ref: '#/components/responses/InternalError' }
@@ -20387,7 +20400,7 @@ components:
         port: { description: "1 to 65535, a number or its digits as text.", oneOf: [{ type: integer, minimum: 1, maximum: 65535 }, { type: string, pattern: '^[0-9]{1,5}$' }] }
         security: { type: string, enum: [starttls, tls] }
         username: { type: string, maxLength: 254, description: "Empty: the relay takes mail without signing in." }
-        password: { type: string, description: "Write-only, at most 512 characters. Absent or empty: keep the password in force (same host and username only)." }
+        password: { type: string, description: "Write-only, at most 512 characters. Absent or empty: keep the password in force (same host, username, port and security only)." }
         sender: { type: string, format: email, maxLength: 254, description: "A bare address; the name shown is the platform name." }
     SmtpSettingsView:
       type: object
@@ -20405,7 +20418,8 @@ components:
             host: { type: string }
             port: { type: integer, minimum: 1, maximum: 65535 }
             security: { type: string, enum: [starttls, tls] }
-            username: { type: string }
+            username: { type: string, description: "Only for a caller holding ops.smtp (a superadmin); absent otherwise." }
+            username_set: { type: boolean, description: "For a caller without ops.smtp, in place of the username: whether one is set." }
             sender: { type: string }
             sender_source: { type: string, enum: [app, environment, default], description: "`default`: EMAIL_FROM gives no usable address." }
             password_set: { type: boolean }
@@ -20417,7 +20431,8 @@ components:
             host: { type: string }
             port: { type: integer, minimum: 1, maximum: 65535 }
             security: { type: string, enum: [starttls, tls] }
-            username: { type: string }
+            username: { type: string, description: "Only for a caller holding ops.smtp (a superadmin); absent otherwise." }
+            username_set: { type: boolean, description: "For a caller without ops.smtp, in place of the username: whether one is set." }
             sender: { type: string }
             password_set: { type: boolean }
             saved_at: { type: string, format: date-time, nullable: true }

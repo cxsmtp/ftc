@@ -2265,7 +2265,9 @@ form, and what the sign-up form behind the link asks for.
     started a participant is **not on the leaderboard** (Rankings, the
     participant board and its exports), and *Time on platform*, where
     recorded, counts nothing for them. The participants see a line on the
-    question list saying when their time starts.
+    question list saying when their time starts. The list shows only each
+    question's opening words (on every event), so nobody can read the
+    questions there before their time starts.
   - **When they enter the event**: their time starts as they enter the
     running event (or its session). Every event created before this setting
     existed keeps this rule, so no finished or running board changes.
@@ -3049,7 +3051,8 @@ reaches them, and it does not affect scoring, ordering or the leaderboard.
   once), or delete one. A topic still holding questions asks where they go — to
   another topic, or to none — before it is deleted; questions are never deleted
   with it. An administrator can rename or delete any topic; an event admin only
-  the topics they made, and deletes one only once it is empty.
+  the topics they made, renames one only while every question filed under it
+  is theirs or one of their events' own, and deletes one only once it is empty.
 
 **Tags are no longer shown or edited.** Questions used to carry free-form tags,
 and a tag written `category:<name>` was shown to participants. Each question's
@@ -4414,7 +4417,9 @@ in, with everything its people did, whenever they did it, so the totals and the
 per-event table always add up. Events that have not started are not counted.
 Tick **Event types** to count only those types, or open **Events** to tick
 particular events. Dry runs (events tagged `test/dry run`) are never counted;
-the page says how many it left out.
+the page says how many it left out. One report counts at most 500 events: a
+range holding more says so, and asks for a shorter range, an event type or the
+events to count. Figures are at most 30 seconds old.
 
 **Who counts.** In each event, the people its boards count: staff are left out
 unless the event lets staff compete, and so are benchmark accounts, event admins
