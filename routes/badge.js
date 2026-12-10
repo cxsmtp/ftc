@@ -40,7 +40,7 @@ const { swallowed } = require("../lib/best-effort");
 const { impersonationActor, isImpersonating } = require("../lib/impersonation");
 const { log } = require("../lib/log");
 const { notQualifyingSql } = require("../lib/qualifying"); // sweep #92 — a Quick answer never dates a completion certificate
-const { programStanding, programGraded, programMaxPoints, retakeRefusal, startProgramRetake, closedAttemptGrades, formatGradePercent, gradeLabel, PASS_PERCENT } = require("../lib/program-grade"); // Program grades (27 Nov 2026)
+const { programStanding, programStandings, programGraded, programMaxPoints, retakeRefusal, startProgramRetake, closedAttemptGrades, formatGradePercent, gradeLabel, PASS_PERCENT } = require("../lib/program-grade"); // Program grades (27 Nov 2026)
 // Where a signed-in holder finds a certificate: the event's Challenges page
 // carries "Your certificate" for every kind (badge-share.js renderCertificateCta).
 const CERTIFICATE_HOME = "sign in and open the event: your certificate is on its Challenges page";
@@ -1949,14 +1949,22 @@ module.exports = function register(app) {
     const off = getStaffOrBenchmarkSet(members.map(m => m.id), { staffCompete: staffCompeteOn(comp) });
     const held = new Map(db.prepare("SELECT * FROM achievement_badges WHERE competition_id=? AND revoked_at IS NULL").all(comp.id).map(b => [b.user_id, b]));
     const closed = new Map(db.prepare("SELECT user_id, COUNT(*) AS n FROM program_attempts WHERE competition_id=? GROUP BY user_id").all(comp.id).map(r => [r.user_id, r.n]));
-    const rows = members.filter(m => !off.has(m.id)).map((m) => {
-      const st = programStanding(m.id, comp);
+    // The whole list in ONE batch (lib/program-grade.js `programStandings`: the
+    // count, the maximum and every score read once) plus the grouped closed-
+    // attempt count above, never `programStanding` per member, which re-reads
+    // all three and counts the attempts again for each learner. `attempt` is
+    // `programStanding`'s own: closed attempts + 1.
+    const counted = members.filter(m => !off.has(m.id));
+    const standings = programStandings(comp, counted.map(m => m.id));
+    const rows = counted.map((m) => {
+      const st = standings.get(m.id);
+      const prev = closed.get(m.id) || 0;
       const b = held.get(m.id);
       return {
         userId: m.id, nickname: m.nickname || null, firstName: m.first_name || null, lastName: m.last_name || null, email: m.email || null,
         finished: st.finished,
-        attempt: st.attempt,
-        previousAttempts: closed.get(m.id) || 0,
+        attempt: prev + 1,
+        previousAttempts: prev,
         grade: st.grade ? {
           points: st.grade.points, max: st.grade.max, permille: st.grade.permille, percent: formatGradePercent(st.grade.permille),
           band: st.grade.band, label: st.grade.label, passed: st.grade.passed,
