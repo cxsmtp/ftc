@@ -347,6 +347,34 @@ export async function exportEventFullZip(compId,compName){
   }
 }
 
+// One person's data in one file: GET /api/admin/participants/:id/export/full
+// (a ZIP of CSV files: profile, memberships, answers, hints, certificates,
+// History; built by the server, scoped to an event admin's events, sealed
+// answers withheld). The People profile card's "Export data" door.
+export async function exportPersonFullZip(userId,name){
+  if(!userId)return;
+  showLoading();
+  const ctrl=new AbortController();
+  const timer=setTimeout(()=>ctrl.abort(),120000);
+  try{
+    const r=await fetch(`/api/admin/participants/${encodeURIComponent(userId)}/export/full?format=zip-csv`,{signal:ctrl.signal});
+    if(!r.ok){
+      const d=await r.json().catch(()=>({}));
+      showToast(d.error||'Could not export this person\'s data.','error');
+      return;
+    }
+    const m=/filename="([^"]+)"/.exec(r.headers.get('content-disposition')||'');
+    const slug=String(name||'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,40)||'participant';
+    downloadBlob(await r.blob(),m?m[1]:`${slug}-full-export.zip`);
+    showToast('Data exported.','success');
+  }catch(e){
+    showToast(e&&e.name==='AbortError'?'The export timed out. Try again.':'Could not export this person\'s data.','error');
+  }finally{
+    clearTimeout(timer);
+    hideLoading();
+  }
+}
+
 export function downloadJson(data,filename){
   // v8.8.15 — this was the SYNCHRONOUS revoke, the one shape with a real
   // mechanism against it: the click is dispatched synchronously and the browser

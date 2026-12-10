@@ -36,6 +36,7 @@ import { pStatus, impersonateOfferedFor, profileReadOnlyFor, pScoreFor, adminEdi
 import { showUserHistory } from "./history.js";
 import { compDisplayCategory, COMP_CATEGORY_LABEL } from "./competition-picker.js";
 import { impersonateParticipant } from "./impersonation.js";
+import { exportPersonFullZip } from "./export-import.js";
 
 const OVERLAY_ID = "profile-card-overlay";
 // At most this many events are asked for certificates, newest first: the card
@@ -118,12 +119,24 @@ function _chipsHtml(items, cls, emptyText) {
   return items.length ? `<div class="pc-chips">${items.map((t) => _chip(t, cls)).join("")}</div>` : `<p class="pc-empty">${esc(emptyText)}</p>`;
 }
 
+// The person export (GET /api/admin/participants/:id/export/full) is offered by
+// the route's own rules: its permission (`export.data`), and for a viewer scoped
+// to their events `participantDenied`'s: a participant enrolled in one of their
+// events (the row's `competitions[]` is already narrowed to those).
+function _scopedViewer() { return !!(S.isEventAdmin || (S.roleInfo && S.roleInfo.scope_mode === "granted")); }
+export function personExportOfferedFor(p) {
+  if (!p || !adminCan("export.data")) return false;
+  if (!_scopedViewer()) return true;
+  return (p.role || "participant") === "participant" && (p.competitions || []).length > 0;
+}
+
 function _actionsHtml(p) {
   const id = esc(p.id);
   const who = esc(_fullName(p));
   const btns = [];
   if (!profileReadOnlyFor(p)) btns.push(`<button type="button" class="btn sm" data-pc-act="edit" aria-label="Edit profile — ${who}">${ICO.edit} Edit profile</button>`);
   btns.push(`<button type="button" class="btn sm secondary" data-pc-act="history" aria-label="History — ${who}">${ICO.clock} History</button>`);
+  if (personExportOfferedFor(p)) btns.push(`<button type="button" class="btn sm secondary" data-pc-act="export" aria-label="Export data — download everything recorded about ${who}">${ICO.download} Export data</button>`);
   if (impersonateOfferedFor(p)) btns.push(`<button type="button" class="btn sm secondary" data-pc-act="impersonate" data-user-id="${id}" aria-label="Impersonate — ${who}">${ICO.eye} Impersonate</button>`);
   return btns.join("");
 }
@@ -280,6 +293,7 @@ export function openProfileCard(userId) {
     _close();
     if (act === "edit") adminEditProfile(userId);
     else if (act === "history") showUserHistory(userId);
+    else if (act === "export") exportPersonFullZip(userId, row.nickname || _fullName(row));
     else if (act === "impersonate") impersonateParticipant(userId, row.nickname || "", row.role || "participant");
   });
   const first = overlay.querySelector(".pc-close");

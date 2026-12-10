@@ -3220,7 +3220,8 @@ such events are checked, and the card says so when there are more; a role
 without the **See and download certificates, preview designs** permission sees
 none), and when they joined, last signed in and who approved them. Its buttons are
 the row's own: **Edit profile**, **History**, and **Impersonate** where the row
-offers it. An event admin's card lists only the events they organise. On a phone
+offers it, plus **Export data**, the person export (see *Exporting a person's
+history*). An event admin's card lists only the events they organise. On a phone
 it opens as a sheet from the bottom of the screen.
 
 From this tab you can:
@@ -3820,7 +3821,10 @@ never included, and answers to a sealed question you did not write are withheld.
 For an event admin the file covers only the events they organise. Unlike the
 full event export, competing in an event does not stop you exporting a fellow
 competitor's data this way: the event's questions are all sealed, so their
-answers stay withheld. There is no button for this yet; it is
+answers stay withheld. It is **Export data** on the person's profile card in
+**People** (a ZIP of CSV files; offered to a role holding **Export event,
+participant and question data**, and to an event admin only for a participant in
+one of their events). The JSON form is the API route
 `GET /api/admin/participants/{id}/export/full`. Each download is recorded in the
 audit log.
 

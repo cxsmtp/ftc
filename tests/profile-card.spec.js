@@ -191,3 +191,46 @@ test("phone: the card is a bottom sheet with no sideways overflow", async ({ pag
   expect(g.bodyOverflow, `no sideways scroll inside the card: ${JSON.stringify(g)}`).toBeLessThanOrEqual(0);
   expect(g.docOverflow, `no sideways page scroll: ${JSON.stringify(g)}`).toBeLessThanOrEqual(0);
 });
+
+// THE PERSON EXPORT'S DOOR. GET /api/admin/participants/:id/export/full had no
+// button; the card's "Export data" offers it by the route's own rules: the
+// `export.data` permission, and for an event admin a participant in one of
+// their events. The download is the server's file (a ZIP), and a viewer
+// without the permission is offered no button.
+test("Export data downloads the person's ZIP; an event admin gets it for their participant; no export.data, no button", async ({ page, browser }) => {
+  await adminLogin(page);
+  const row = await openPeople(page);
+  await row.locator(`[data-action="participant-view-profile"][data-id="${target.id}"]`).first().click();
+  const btn = card(page).locator('[data-pc-act="export"]');
+  await expect(btn).toHaveText(/Export data/);
+  const [dl, resp] = await Promise.all([
+    page.waitForEvent("download"),
+    page.waitForResponse((r) => r.url().includes(`/api/admin/participants/${target.id}/export/full`)),
+    btn.click(),
+  ]);
+  expect(resp.status()).toBe(200);
+  expect(resp.url()).toContain("format=zip-csv");
+  expect(dl.suggestedFilename()).toMatch(/\.zip$/);
+  const buf = require("fs").readFileSync(await dl.path());
+  expect(buf.subarray(0, 2).toString("latin1"), "a ZIP").toBe("PK");
+
+  // NEGATIVE CONTROL: the same card for a viewer without export.data offers none.
+  await page.evaluate(() => { window.permissions = (window.permissions || []).filter((p) => p !== "export.data"); });
+  await row.locator(`[data-action="participant-view-profile"][data-id="${target.id}"]`).first().click();
+  await expect(card(page)).toBeVisible();
+  await expect(card(page).locator('[data-pc-act="history"]')).toBeVisible();
+  await expect(card(page).locator('[data-pc-act="export"]')).toHaveCount(0);
+
+  // The event admin, for a participant in their event.
+  const ctx = await browser.newContext({ baseURL: BASE });
+  try {
+    const p2 = await ctx.newPage();
+    await showAllParticipantColumns(p2);
+    await loginViaApi(p2, world.ea.email, PARTICIPANT_PASS);
+    await p2.goto("/");
+    await p2.locator("#admin-page").waitFor({ state: "visible", timeout: 30000 });
+    const r2 = await openPeople(p2);
+    await r2.locator(`[data-action="participant-view-profile"][data-id="${target.id}"]`).first().click();
+    await expect(card(p2).locator('[data-pc-act="export"]')).toHaveText(/Export data/);
+  } finally { await ctx.close(); }
+});
