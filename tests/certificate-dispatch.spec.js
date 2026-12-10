@@ -582,6 +582,45 @@ test.describe("v8.15.1 — certificates are issued and mailed at the end of an e
     }
   });
 
+  test("turning the design's switch back on after the end issues and mails the event's certificates; a design edit with it already on queues nothing", async () => {
+    const sa = await admin();
+    const c = await makeEvent(sa);
+    const p = await participant("reon");
+    await assign(sa, c.comp.id, [p]);
+    await play(p, c.comp.id, c.taskIds[0], "nope");
+    expect((await sa.put(`/api/admin/competitions/${c.comp.id}/certificate-config`, { config: { email: { enabled: false } } }, await sa.h())).ok).toBeTruthy();
+    await sa.post(`/api/admin/competitions/${c.comp.id}/end-now`, {}, await sa.h());
+    await tick(sa);
+    expect(jobs(c.comp.id), "PRECONDITION: the switched-off job was dropped").toEqual([]);
+    expect(badges(c.comp.id)).toHaveLength(0);
+    // Switched back on after the end: queued now, without being another end.
+    const on = await sa.put(`/api/admin/competitions/${c.comp.id}/certificate-config`, { config: { email: { enabled: true } } }, await sa.h());
+    expect(on.ok, on.text).toBeTruthy();
+    expect(jobs(c.comp.id).map(j => j.reason)).toEqual(["design_enabled"]);
+    await tick(sa);
+    expect(badges(c.comp.id), "issued on the holder's behalf").toHaveLength(1);
+    await expect.poll(() => certMails(p.email).length, { timeout: 15000 }).toBe(1);
+    // CONTROL: an ordinary design edit of the same ended event, switch already on, queues nothing.
+    const edit = await sa.put(`/api/admin/competitions/${c.comp.id}/certificate-config`, { config: { email: { enabled: true, subject: "Well done" } } }, await sa.h());
+    expect(edit.ok, edit.text).toBeTruthy();
+    expect(jobs(c.comp.id)).toEqual([]);
+
+    // Likewise removing the dry-run tag after the end.
+    const d = await makeEvent(sa);
+    const q = await participant("undry");
+    await assign(sa, d.comp.id, [q]);
+    await play(q, d.comp.id, d.taskIds[0], "nope");
+    expect((await sa.post(`/api/admin/competitions/${d.comp.id}/tags`, { tag: "test/dry run" }, await sa.h())).ok).toBeTruthy();
+    await sa.post(`/api/admin/competitions/${d.comp.id}/end-now`, {}, await sa.h());
+    await tick(sa);
+    expect(jobs(d.comp.id), "PRECONDITION: the dry run's job was dropped").toEqual([]);
+    const del = await sa.del(`/api/admin/competitions/${d.comp.id}/tags/${encodeURIComponent("test/dry run")}`, await sa.h());
+    expect(del.ok, del.text).toBeTruthy();
+    expect(jobs(d.comp.id).map(j => j.reason)).toEqual(["dry_run_removed"]);
+    await tick(sa);
+    expect(badges(d.comp.id)).toHaveLength(1);
+  });
+
   test("a Program completer is mailed at completion, with the completion copy", async () => {
     const sa = await admin();
     const { comp, taskIds } = await makeEvent(sa, { kind: "program", tasks: 2 });

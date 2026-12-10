@@ -10365,7 +10365,7 @@ paths:
     delete:
       tags: [Admin - Competitions]
       summary: Remove tag from event
-      description: Same ended-competition restriction as add-tag.
+      description: Same ended-competition restriction as add-tag. Removing `test/dry run` from an event that has fully ended queues its certificates (dispatch reason `dry_run_removed`), which a dry run never issues.
       parameters:
         - { name: id, in: path, required: true, schema: { type: string } }
         - { name: tag, in: path, required: true, schema: { type: string } }
@@ -15530,7 +15530,11 @@ paths:
         and downloads, and is refused `event_admin_forbidden` here. Once the
         event has ended and its end has passed, only a superadmin may change it. Recorded
         on the event's History as `certificate_config_changed`. Does not bump the
-        event's `updated_at` (the design is not on the event form).
+        event's `updated_at` (the design is not on the event form). The resolved
+        `email.enabled` also decides the automatic issue: a save (or the DELETE)
+        that turns it from off to on for an event that has fully ended queues the
+        event's certificates (dispatch reason `design_enabled`), decided at run
+        time like any end's.
       parameters:
         - name: id
           in: path

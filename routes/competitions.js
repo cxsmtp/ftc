@@ -2954,6 +2954,10 @@ app.delete("/api/admin/competitions/:id/tags/:tag", requireAdmin, csrfProtection
   const r = db.prepare("DELETE FROM competition_tags WHERE competition_id=? AND tag=?").run(req.params.id, tag);
   if (r.changes > 0) {
     try { recordCompetitionEvent(req.params.id, "tag_removed", adminId, { tag, ...reqContext(req) }); } catch (e) { swallowed("competitions:tag-removed-audit", e); }
+    // A dry run issues no certificates (the dispatcher drops its job). Removing
+    // the tag from an event already ended queues its certificates now; the
+    // dispatcher re-decides at run time and a live event queues nothing.
+    if (tag === DRY_RUN_TAG) enqueueCertificateDispatch(req.params.id, { reason: "dry_run_removed", teamReport: false });
   }
   const tags = db.prepare("SELECT tag FROM competition_tags WHERE competition_id=?").all(req.params.id).map(r => r.tag);
   res.json({ ok: true, tags });

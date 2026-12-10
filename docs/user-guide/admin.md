@@ -529,8 +529,9 @@ nothing.
   holder is no longer in the event, or the certificate has been revoked.
 
 The email is part of the event's certificate design, in the designer's
-**Congratulations email** section: **Email certificates to their holders** turns it
-off for the event (or, in the platform design, for the whole platform); you can
+**Congratulations email** section: **Issue and email certificates automatically
+when the event ends** turns it off for the event (or, in the platform design, for
+the whole platform); you can
 also change its **Subject**, add a paragraph, rewrite the thank-you paragraph for
 each certificate, and edit the two lines and the **Hashtags** of the LinkedIn post
 that its **Copy my LinkedIn post** button opens (a one-time page, valid for seven
@@ -538,7 +539,10 @@ days, no sign-in needed). The post's verification link follows the design: it is
 there while the certificate shows its ID (the QR is printed only beside the ID),
 and left out when the ID is hidden. `{event}` and `{platform}` are filled in. With the email
 off, nothing is issued on anybody's behalf either — participants collect their
-certificate themselves.
+certificate themselves. Turning the switch back on in an event's own design after
+the event has ended issues and emails its certificates then (as at the end, a few
+minutes later); turning it on in the platform design reaches only events that end
+afterwards. Removing an ended event's **test/dry run** tag does the same.
 
 The certificates issued for an event — holder, tier, score and whether the
 email arrived — are listed in the event workspace's **Certificates** section,
