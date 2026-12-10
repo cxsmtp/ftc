@@ -450,7 +450,9 @@ const KPI_CASES = [
   { ms: 400, words: "under 1 s", wraps: [] },
   { ms: 37_353_000, words: "10 h 22 m 33 s", wraps: [] },
   { ms: 31_535_999_000, words: "8759 h 59 m 59 s", wraps: [1280, 360] },
-  { ms: 31_535_999_000, words: "8759 h 59 m 59 s", rank: 2999, score: 1950, wraps: [1280, 360] },
+  // Beside a four-digit rank and score the year-long clock is a fraction of a
+  // pixel too wide for a 390 px phone's column too, so it wraps there as well.
+  { ms: 31_535_999_000, words: "8759 h 59 m 59 s", rank: 2999, score: 1950, wraps: [1280, 390, 360] },
 ];
 for (const width of [1280, 390, 360]) {
   test(`the card's Time figure fits its column at ${width} px: one line where it fits, else wrapped between its parts`, async ({ page }) => {
@@ -502,9 +504,13 @@ for (const width of [1280, 390, 360]) {
         const oneLineW = el.getBoundingClientRect().width;
         el.style.whiteSpace = keep;
         return { lines, split, left: ink.left, right: ink.right,
-          colLeft: cr.left + parseFloat(cs.paddingLeft), colRight: cr.right - parseFloat(cs.paddingRight),
+          // The column's content box: inside its border as well as its padding
+          // (each column but the first has a 1 px rule on its left).
+          colLeft: cr.left + parseFloat(cs.borderLeftWidth) + parseFloat(cs.paddingLeft),
+          colRight: cr.right - parseFloat(cs.borderRightWidth) - parseFloat(cs.paddingRight),
           rowOver: kpis.scrollWidth - kpis.clientWidth, oneLineW,
-          colW: cr.width - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) };
+          colW: cr.width - parseFloat(cs.borderLeftWidth) - parseFloat(cs.borderRightWidth)
+            - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) };
       }, pairs);
       const at = `"${c.words}"${c.rank != null ? ` beside rank ${c.rank}, ${c.score} points` : ""} at ${width} px: ${JSON.stringify(m)}`;
       // Inside its OWN column (its content box): a figure spilling into the
@@ -514,7 +520,7 @@ for (const width of [1280, 390, 360]) {
       expect(m.rowOver, `the row of figures does not overflow, ${at}`).toBeLessThanOrEqual(0);
       expect(m.split, `no number is parted from its unit, ${at}`).toEqual([]);
       if (c.wraps.includes(width)) {
-        expect(m.oneLineW, `CONTROL: on one line it would not fit its column, ${at}`).toBeGreaterThan(m.colW + 0.5);
+        expect(m.oneLineW, `CONTROL: on one line it would not fit its column, ${at}`).toBeGreaterThan(m.colW);  // layout units are 1/64 px
         expect(m.lines, `wrapped between its parts, ${at}`).toBe(2);
       } else {
         expect(m.lines, `one line, ${at}`).toBe(1);

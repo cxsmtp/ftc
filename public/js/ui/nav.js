@@ -117,6 +117,21 @@ let _lastRoutedPlace = null;   // guard 4: `${pane}@${open event id, or ''}`
 
 function _rendered(el){ return !!el && el.getClientRects().length > 0; }
 
+// Focus a route's target and land it under the chrome. A plain focus() scroll
+// is the browser's to place, and Chromium centres an element it scrolls to,
+// which on a short page lands at the top of the page rather than under the
+// header; so focus without scrolling, then, only when the target is out of view
+// or above its landing line, scroll it to the top edge its scroll margin keeps
+// (under the header, the phone's section bar and any stuck strip).
+function _landFocus(target){
+  try { target.focus({ preventScroll: true }); } catch (e) { console.warn('Could not move focus to the page heading', e); return; }
+  const r = target.getBoundingClientRect();
+  const line = parseFloat(getComputedStyle(target).scrollMarginTop) || 0;
+  if (r.top < line - 1 || r.top > window.innerHeight - Math.min(r.height, 48)) {
+    target.scrollIntoView({ block: 'start' });
+  }
+}
+
 function _focusTarget(container){
   const named = container.dataset && container.dataset.routeFocus ? document.getElementById(container.dataset.routeFocus) : null;
   if (_rendered(named)) return named;
@@ -134,7 +149,7 @@ function _focusRoute(pageId){
   const target = _focusTarget(page);                // guard 3
   target.setAttribute('tabindex','-1');
   publishStripBottoms();                            // the scroll margin reads it now
-  try { target.focus({ preventScroll: false }); } catch (e) { console.warn('Could not move focus to the page heading', e); }
+  _landFocus(target);
 }
 
 export function _focusAdminTab(tabId, opts){
@@ -159,7 +174,7 @@ export function _focusAdminTab(tabId, opts){
   const target = _focusTarget(pane);
   target.setAttribute('tabindex','-1');
   publishStripBottoms();                            // the scroll margin reads it now
-  try { target.focus({ preventScroll: false }); } catch (e) { console.warn('Could not move focus to the page heading', e); }
+  _landFocus(target);
 }
 
 // THE EVENT LOOK (ui/theme.js setEventLook; lib/platform-look.js). Every view

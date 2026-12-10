@@ -912,8 +912,27 @@ export async function loadReleaseNotesCard(){
   // The newest versions only: each starts at a "## " heading.
   // Their headings move under the card's own (h3): a version is h4, its parts h5.
   const parts=md.split(/^(?=## )/m).filter(p=>/^## /.test(p)).slice(0,_NOTES_SHOWN)
-    .map(p=>p.replace(/^### /gm,'##### ').replace(/^## /gm,'#### '));
+    .map(p=>_firstChanges(p).replace(/^### /gm,'##### ').replace(/^## /gm,'#### '));
   setSafeHtml(body,parts.length?renderDocMarkdown(parts.join('\n'),RELEASE_NOTES_DOC):'<p class="settings-help">No release notes yet.</p>');
+}
+// A version's first changes only, so the card stays a glance (a big release lists
+// twenty): its first _NOTES_BULLETS bullets, a subheading left with none of them
+// dropped, and a line saying how many more there are; All release notes, under
+// the card, opens the whole document.
+const _NOTES_BULLETS=6;
+function _firstChanges(entry){
+  const out=[]; let kept=0, more=0, pendingHead=null;
+  for(const line of entry.split('\n')){
+    if(/^### /.test(line)){ pendingHead=line; continue; }
+    if(/^\s*-\s/.test(line)){
+      if(kept>=_NOTES_BULLETS){ more++; continue; }
+      if(pendingHead!==null){ out.push(pendingHead,''); pendingHead=null; }
+      kept++; out.push(line); continue;
+    }
+    if(pendingHead===null||line.trim())out.push(line);
+  }
+  if(more)out.push('',`And ${more} more ${more===1?'change':'changes'} in this version: see All release notes.`);
+  return out.join('\n');
 }
 
 // ─── CxOne API audit: every Checkmarx One call the platform made ─────────────
