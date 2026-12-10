@@ -4072,8 +4072,9 @@ finish, printed with their band and percentage, which are fixed on it from then
 on. Certificates issued before grades existed keep printing **Completed**, as
 they always did.
 
-**Under 60%** there is no certificate: the learner is told to try the quiz again
-and offered **Try again**, which starts every question afresh and grades the new
+**Under 60%** there is no certificate: while the Program runs, the learner is
+told to try the quiz again and offered **Try again** (once it has ended, their
+card says it cannot be taken again, in the server's words), which starts every question afresh and grades the new
 attempt alone. Their earlier answers and hints are kept (they move to the
 attempt's record, not deleted), their Quick question answers stay, and the
 retake is recorded on their **History**. Try again is open only while the

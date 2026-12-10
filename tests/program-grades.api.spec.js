@@ -231,6 +231,7 @@ test.describe("Program grades — certificate and Try again", () => {
     expect(st.grade, "100 − 30 − 10 = 60 of 100").toMatchObject({ points: 60, max: 100, permille: 600, band: "satisfactory", passed: true, percent: "60%" });
     expect(st.finished).toBe(true);
     expect(st.canRetake, "a pass is not taken again").toBe(false);
+    expect(st.retakeRefused, "and the list says why, in the route's words").toEqual({ code: "program_passed", message: "You passed this program, so there is nothing to take again." });
     const m = await mint(L, comp.id);
     expect(m.status, JSON.stringify(m.body)).toBe(200);
     expect(m.body.grade, "the mint answer names the grade").toMatchObject({ band: "satisfactory", label: "Satisfactory", percent: "60%" });
@@ -267,6 +268,7 @@ test.describe("Program grades — certificate and Try again", () => {
     expect(st.grade, "55%: try again").toMatchObject({ points: 55, permille: 550, band: "try_again", passed: false });
     expect(st.finished).toBe(true);
     expect(st.canRetake).toBe(true);
+    expect(st.retakeRefused, "no refusal where Try again is open").toBeNull();
     const m = await mint(L, comp.id);
     expect(m.status).toBe(403);
     expect(m.body.code).toBe("grade_below_pass");
@@ -461,6 +463,7 @@ test.describe("Program grades — certificate and Try again", () => {
     expect(r.status).toBe(409);
     expect(r.body.code).toBe("program_not_live");
     expect((await standing(L, comp.id)).canRetake, "the offer follows the route").toBe(false);
+    expect((await standing(L, comp.id)).retakeRefused, "the refusal the route gives").toEqual({ code: "program_not_live", message: "This program is not running, so it cannot be taken again." });
     expect(sql(db => db.prepare("SELECT COUNT(*) AS c FROM program_attempts WHERE user_id=?").get(L.id).c)).toBe(0);
   });
 });

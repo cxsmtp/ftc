@@ -9395,8 +9395,9 @@ paths:
         `programs` (Program grades, owner decision 27 Nov 2026): for each Program the
         participant is in, their grade now (`grade`, null with no scoring challenge),
         whether it counts yet (`finished`: every scoring challenge solved or out of
-        attempts), the current attempt's number, the attempts closed with Try again and
-        `canRetake`, from the retake route's own predicate.
+        attempts), the current attempt's number, the attempts closed with Try again,
+        `canRetake`, from the retake route's own predicate, and `retakeRefused`, that
+        predicate's refusal (`code` and its sentence) where it is closed.
 
 
         While an admin views as the participant without holding `certificates.lookup`
@@ -9477,6 +9478,13 @@ paths:
                           allOf: [{ $ref: '#/components/schemas/ProgramGrade' }]
                           nullable: true
                         canRetake: { type: boolean }
+                        retakeRefused:
+                          type: object
+                          nullable: true
+                          description: Why Try again is not open (the retake route's own refusal), null where it is or with no grade.
+                          properties:
+                            code: { type: string, enum: [not_a_program, program_not_live, not_member, program_not_finished, program_passed, certificate_held] }
+                            message: { type: string }
                         previousAttempts:
                           type: array
                           items:

@@ -131,6 +131,57 @@ export async function rehydratePendingJoin(){
   }catch(_){return false;} // network error: keep storage, retry next boot — don't join on unvalidated state
 }
 
+// A JOIN LINK WHOSE PREVIEW HAD NO ANSWER YET. The preview is rate limited per
+// address (a venue NAT shares one bucket) and a deploy can 5xx it, so a scan
+// whose preview was refused for those reasons keeps its token (core/main.js) and
+// asks again here, with growing gaps (a Retry-After the server sends is honoured,
+// within the cap), until the preview answers: the event then appears on the card.
+// A 404 is the verdict and ends it (the link is closed: showDeadJoinNote). It
+// stops as soon as the tab holds another token or none (Not your event?, a
+// different code, a sign-in that joined), so it never revives a join the person
+// has moved away from.
+const _JOIN_RETRY_DELAYS_MS=[2000,4000,8000,16000,32000,60000];
+export function retryJoinPreview(token,retryAfter,attempt=0){
+  if(!token||attempt>=_JOIN_RETRY_DELAYS_MS.length)return;
+  const ra=Number(retryAfter);
+  const base=Number.isFinite(ra)&&ra>0?Math.min(ra*1000,60000):_JOIN_RETRY_DELAYS_MS[attempt];
+  const wait=Math.round(base*(0.9+Math.random()*0.2));
+  setTimeout(async()=>{
+    if(S._pendingJoinToken!==token||S._pendingJoinComp)return;
+    let pr=null;
+    try{pr=await fetch('/api/competitions/self-enroll/'+encodeURIComponent(token));}catch(_){pr=null;}
+    if(S._pendingJoinToken!==token||S._pendingJoinComp)return;
+    if(pr&&pr.ok){
+      let comp=null;
+      try{comp=await pr.json();}catch(_){comp=null;}
+      if(!comp||S._pendingJoinToken!==token)return;
+      S._pendingJoinComp=comp;
+      storePendingJoin(token,comp);
+      _renderJoinBanner();
+      return;
+    }
+    if(pr&&pr.status===404){
+      S._pendingJoinToken='';S._pendingJoinComp=null;
+      clearStoredJoin(token);
+      showDeadJoinNote(true);
+      _renderJoinBanner();
+      return;
+    }
+    retryJoinPreview(token,pr?pr.headers.get('Retry-After'):null,attempt+1);
+  },wait);
+}
+
+// A DEAD JOIN LINK (the preview's uniform 404: switched off, replaced or ended)
+// says so in one calm line on the sign-in card, rather than nothing. It goes when
+// the person leaves the card (ui/nav.js showPage) or a join resolves.
+export const DEAD_JOIN_NOTE='This event link is no longer open. Ask the organiser for a new one.';
+export function showDeadJoinNote(on){
+  const n=document.getElementById('join-dead-note');
+  if(!n)return;
+  n.textContent=on?DEAD_JOIN_NOTE:'';
+  n.hidden=!on;
+}
+
 // WHAT JOINING SHARES (operator ruling, 17 Nov 2026): an event with a report team
 // sends its participants' details to that team (the token preview's
 // `shares_leads`), so the join card says so, and how to stay out of the lists.
@@ -151,6 +202,7 @@ export function _renderJoinBanner(){
     const b=document.getElementById('join-banner'),i=document.getElementById('join-banner-info'),chip=document.getElementById('join-banner-chip');
     if(b&&i){
       if(name&&S._pendingJoinToken){
+        showDeadJoinNote(false);
         i.textContent=name;
         // The ONE status table, by the bucket a human is shown: an ended event
         // still taking late entries (the preview's late_entry_window_open)

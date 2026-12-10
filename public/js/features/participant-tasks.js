@@ -458,6 +458,14 @@ export function handleCompetitionEnded(){
   // competition where the flag is off.
   const _curCompForCopy = (S.currentUser?.competitions||[]).find(c => c.id === S.currentCompetitionId);
   const _willRevealOnEnd = !!_curCompForCopy?.reveal_answers_on_end;
+  // An UNRANKED event (a Program: the wire policy's ranking_enabled) has no
+  // leaderboard to send anyone to — its Leaderboard tab is inactive — so its
+  // dialogs point at the Challenges page, where its certificate card lives. A
+  // ranked event keeps View Leaderboard, where its certificate card is.
+  const _rankedEnd = policyOrDefault((currentCompetitionRow()||_curCompForCopy)?.policy||S.currentCompPolicy).ranking_enabled!==false;
+  const _endGo = _rankedEnd
+    ? { confirmText:'View Leaderboard', page:'leaderboard-page' }
+    : { confirmText:'View challenges', page:'tasks-page' };
 
   // For multi-slot: check if competition is fully ended or just this timeslot
   if(S._currentTimeslots.length>0&&!S._competitionFullyEnded){
@@ -478,17 +486,18 @@ export function handleCompetitionEnded(){
       // read-only tier, and the resulting 403 modal would clobber the ended
       // dialog this function opens on the very next statement.
       if(!S.impersonation)fetch('/api/dismiss-ended',{method:'POST',headers:csrfHeaders()}).catch(e=>console.warn('Ended notice dismissal not recorded',e));
+      const _stillCan = _rankedEnd ? 'You can still view the leaderboard.' : 'You can still read your challenges.';
       const _sessionMsg = _willRevealOnEnd
-        ? `<strong>Your session has ended.</strong><br><br>Answers and explanations will be revealed once all sessions of <strong>${esc(S.currentCompName)}</strong> are complete.<br><br>You can still view the leaderboard.`
-        : `<strong>Your session has ended.</strong><br><br>Thank you for participating in <strong>${esc(S.currentCompName)}</strong>. You can still view the leaderboard.`;
+        ? `<strong>Your session has ended.</strong><br><br>Answers and explanations will be revealed once all sessions of <strong>${esc(S.currentCompName)}</strong> are complete.<br><br>${_stillCan}`
+        : `<strong>Your session has ended.</strong><br><br>Thank you for participating in <strong>${esc(S.currentCompName)}</strong>. ${_stillCan}`;
       // v7.12.4 — the ended popup is a full-screen modal that covers the nav, so a bare
       // "OK" left the participant on the tasks page having to hunt for the (covered)
       // Leaderboard tab. Offer a primary "View Leaderboard" that routes straight there.
       showModal({
         title:'Session Ended',
         message:_sessionMsg,
-        confirmText:'View Leaderboard',confirmClass:'',cancelText:'Close'
-      }).then(go=>{ if(go) showMain('leaderboard-page'); });
+        confirmText:_endGo.confirmText,confirmClass:'',cancelText:'Close'
+      }).then(go=>{ if(go) showMain(_endGo.page); });
     }
     // Poll for full competition end — extracted + named so the recovery
     // branch is testable (see window._pollWaitingForAllSlots exposure).
@@ -509,7 +518,10 @@ export function handleCompetitionEnded(){
       // v7.12.4 — route the participant straight to the leaderboard (where the
       // LinkedIn share-badge CTA lives) instead of stranding them behind the
       // nav-covering modal on the tasks page.
-      showModal({title:'Event Ended',message:`<strong>${esc(S.currentCompName)}</strong> has ended.<br><br>You can view the leaderboard and, if you took part, share a badge on LinkedIn.`,confirmText:'View Leaderboard',confirmClass:'',cancelText:'Close'}).then(go=>{ if(go) showMain('leaderboard-page'); });
+      const _endedMsg = _rankedEnd
+        ? `<strong>${esc(S.currentCompName)}</strong> has ended.<br><br>You can view the leaderboard and, if you took part, get your certificate there and share it on LinkedIn.`
+        : `<strong>${esc(S.currentCompName)}</strong> has ended.<br><br>Your challenges stay open to read, and if you earned a certificate you can get it on the Challenges page.`;
+      showModal({title:'Event Ended',message:_endedMsg,confirmText:_endGo.confirmText,confirmClass:'',cancelText:'Close'}).then(go=>{ if(go) showMain(_endGo.page); });
     }
   }
 }

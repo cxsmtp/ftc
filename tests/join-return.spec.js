@@ -308,16 +308,67 @@ test.describe("v7.22.8 — persisted pending join (returning /join visitor)", ()
     await page.goto(`/join/${encodeURIComponent(fxB.token)}`);
     await page.waitForSelector("#login-page.active", { timeout: 10000 });
     await expect(page.locator("#join-banner")).toBeHidden();
+    // …but not silently: one calm line says the link is closed.
+    await expect(page.locator("#join-dead-note")).toBeVisible();
+    await expect(page.locator("#join-dead-note")).toHaveText("This event link is no longer open. Ask the organiser for a new one.");
     // …and A's stored token survives: purging on a 404 is same-token only.
     expect(JSON.parse(await storedJoin(page) || "null")?.t, "stored A survives the dead-B visit").toBe(fxA.token);
 
-    // A later plain homepage visit still recovers A.
+    // Leaving the card clears the line.
+    await page.evaluate(() => window.showPage("register-page"));
+    await expect(page.locator("#join-dead-note")).toBeHidden();
+    await page.evaluate(() => window.showPage("login-page"));
+    await expect(page.locator("#join-dead-note"), "and it does not come back by itself").toBeHidden();
+
+    // A later plain homepage visit still recovers A, with no dead-link line
+    // (control: the line is the 404's, not every join landing's).
     await page.goto("/");
     await page.waitForSelector("#login-page.active", { timeout: 10000 });
     await expect(page.locator("#join-banner-info")).toContainText(fxA.name);
+    await expect(page.locator("#join-dead-note")).toBeHidden();
 
     await cleanupComp(fxA.compId);
     await cleanupComp(fxB.compId);
+  });
+
+  test("a SCAN whose preview answers 429 keeps the event: Continue still names it, and the card shows it once the preview answers", async ({ page }) => {
+    // A venue NAT shares the preview's per-address bucket, so a room scanning
+    // the QR at once is answered 429. That is not a verdict: the token stays
+    // in memory and storage, the code request carries it (the server binds the
+    // event from the token, never from the preview), and the preview is asked
+    // again until it answers.
+    const { api: sa, csrf } = await apiLogin("superadmin");
+    const h = { "x-csrf-token": csrf, "content-type": "application/json" };
+    const fx = await makeJoinableComp(sa, h, "JoinBusy");
+    await sa.dispose();
+
+    let refuse = true, previews = 0;
+    await page.route("**/api/competitions/self-enroll/**", (route) => {
+      previews++;
+      return refuse
+        ? route.fulfill({ status: 429, contentType: "application/json", body: '{"error":"Too many requests."}' })
+        : route.continue();
+    });
+    await page.goto(`/join/${encodeURIComponent(fx.token)}`);
+    await page.waitForSelector("#login-page.active", { timeout: 10000 });
+    await expect(page.locator("#join-banner")).toBeHidden();
+    await expect(page.locator("#join-dead-note"), "a 429 is not a dead link").toBeHidden();
+    expect(await page.evaluate(() => window.S._pendingJoinToken), "the token is kept in memory").toBe(fx.token);
+    expect(JSON.parse(await storedJoin(page) || "null")?.t, "and in storage").toBe(fx.token);
+
+    // Continue's code request names the event while the preview is still refused.
+    await page.locator("#login-email").fill(`jr_busy_${Date.now().toString(36)}@acme.com`);
+    const sent = page.waitForRequest((r) => r.method() === "POST" && new URL(r.url()).pathname === "/api/auth/code/request");
+    await page.locator("#login-submit").click();
+    const body = JSON.parse((await sent).postData() || "{}");
+    expect(body.joinToken, "the code request carries the join").toBe(fx.token);
+
+    // The preview answers again: the card shows the event by itself.
+    const before = previews;
+    refuse = false;
+    await expect.poll(() => previews, { timeout: 45000, message: "the preview is asked again" }).toBeGreaterThan(before);
+    await expect(page.locator("#join-banner-info")).toContainText(fx.name, { timeout: 45000 });
+    await cleanupComp(fx.compId);
   });
 
   test("the public preview carries effective_end — the expiry the client persists against", async () => {

@@ -1238,7 +1238,7 @@ function _openProfileCompletionGate(missingFields){
       </div>
       ${emailRows}${countryTzRows}${cityRow}${companyRow}${titleRow}${roleRow}${personalTitleRow}${phoneRow}${linkedinRow}
       <div id="gate-error" class="profile-error" role="alert" aria-live="assertive"></div>
-      <div class="profile-actions"><button class="btn" id="gate-save-btn">Save &amp; Continue</button></div>
+      <div class="profile-actions"><button class="btn secondary" id="gate-signout-btn">Sign out</button><button class="btn" id="gate-save-btn">Save &amp; Continue</button></div>
     </div>`);
     // Singleton: never let two gates coexist (the re-verify path re-opens the gate;
     // a stray prior overlay would duplicate the `profile-gate-overlay` id + inputs).
@@ -1288,6 +1288,13 @@ function _openProfileCompletionGate(missingFields){
       if(!show)jfo.value='';
     });
     setTimeout(()=>{const f=overlay.querySelector('select:not([disabled]),input:not([disabled])');if(f)f.focus();},0);
+
+    // THE GATE'S ONE WAY OUT: Sign out, through the ordinary sign-out
+    // (signOutThisBrowser, as the account menu's Sign out). The gate stays
+    // undismissable otherwise: no X, Cancel or Escape, and the trap stays on. A
+    // person who cannot or will not give the details (a shared booth tablet, the
+    // wrong account) is no longer stuck in front of it.
+    document.getElementById('gate-signout-btn').addEventListener('click',()=>{ doLogout(); });
 
     document.getElementById('gate-save-btn').addEventListener('click',async()=>{
       // Re-entrancy guard: the handler awaits PUT + GET and the re-verify path

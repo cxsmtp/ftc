@@ -105,6 +105,26 @@ test.describe("v8.1.0 — Leave this event", () => {
     expect((await myComps(actx.api)).map(c => c.id), "a member again").toContain(ev.comp.id);
   });
 
+  test("the Leave confirmation names no join limit (there is none, by operator ruling)", async ({ page }) => {
+    const { api, csrf } = await sa();
+    const ev = await makeEvent(api, csrf, { start_time: new Date(Date.now() + 3 * 3600e3).toISOString() });
+    const a = await makeParticipant(api, csrf);
+    await api.dispose();
+    const tok = (await (await page.request.get("/api/csrf-token")).json()).csrfToken;
+    expect((await codeLogin(page.request, a.email, H(tok))).ok()).toBeTruthy();
+    const c = (await (await page.request.get("/api/csrf-token")).json()).csrfToken;
+    expect((await page.request.post("/api/competitions/join", { headers: H(c), data: { token: ev.token } })).status()).toBe(200);
+    expect((await page.request.post("/api/select-competition", { headers: H(c), data: { competitionId: ev.comp.id } })).ok()).toBeTruthy();
+    await page.goto("/");
+    const leave = page.locator('#pending-leave [data-action="leave-competition"]');
+    await expect(leave).toBeVisible({ timeout: 20000 });
+    await leave.click();
+    const overlay = page.locator("#modal-overlay.open");
+    await expect(overlay).toContainText("Anything you've already solved is kept, so you can re-join later.");
+    await expect(overlay, "no limit to warn about").not.toContainText("limit");
+    await overlay.getByRole("button", { name: "Stay" }).click();
+  });
+
   test("an ADMIN-ASSIGNED participant is REFUSED — self-service is not undoing an organiser", async () => {
     // The scoping decision, and the control that makes every other test in this
     // file meaningful: without it, "a participant can leave" would be satisfied
