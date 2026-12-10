@@ -33,7 +33,9 @@ const { competitorEditDenied, refuseCompetitor } = require("../lib/staff-compete
 const { getPlatformName } = require("../lib/settings");
 const { now } = require("../lib/time");
 const { BASE_URL } = require("../lib/config");
+const { enqueueCertificateDispatch } = require("../lib/certificate-dispatch");
 const CC = require("../lib/certificate-config");
+const { swallowed } = require("../lib/best-effort");
 const { buildCertificateSvg, renderBadgePng, BadgeRenderUnavailable, badgeDateLabel } = require("../lib/badge");
 
 // Rendering is CPU work on the event loop's threadpool; a wizard re-renders on
@@ -148,6 +150,22 @@ function _eventWriteDenied(req, res) {
   return { comp };
 }
 
+// The design's "Issue and email certificates automatically" switch (email.enabled)
+// also decides the automatic ISSUE: the dispatcher drops an event's job while it
+// is off. So a save that turns it ON for an event already ended queues that
+// event's certificates now (the dispatcher re-decides everything at run time:
+// fully ended, floors, dry run, the late window). Only an off -> on flip
+// queues, so an ordinary design edit of an ended event queues nothing. The
+// event layer only: the platform layer reaches events ending from then on.
+function _emailOn(compId) {
+  try { return CC.resolveCertificateConfig(db, compId).email?.enabled === true; }
+  catch (e) { swallowed("certificate-config:email-on", e); return false; }
+}
+function _queueIfSwitchedOn(compId, wasOn) {
+  if (wasOn || !_emailOn(compId)) return;
+  enqueueCertificateDispatch(compId, { reason: "design_enabled", teamReport: false });
+}
+
 module.exports = function register(app) {
   // ── global ────────────────────────────────────────────────────────────────
   app.get("/api/admin/certificate-config", requireAdmin, requireGlobalAdmin, (req, res) => {
@@ -205,6 +223,7 @@ module.exports = function register(app) {
     if (!v.ok) return _refuseInvalid(res, v);
     const adminId = getAdminIdentity(req);
     const empty = !Object.keys(v.value).length;
+    const wasOn = _emailOn(gate.comp.id);
     const txn = db.transaction(() => {
       if (req.body.expectedVersion !== undefined && req.body.expectedVersion !== _version(_eventStored(gate.comp.id))) throw _STALE;
       // `updated_at` is deliberately NOT bumped: it is the event FORM's concurrency
@@ -218,6 +237,7 @@ module.exports = function register(app) {
     try { runTxnWithMirrorBuffer(() => txn()); }
     catch (e) { if (e === _STALE) return _refuseStale(res, _eventPayload(gate.comp.id)); throw e; }
     _invalidateCompetitionCache(gate.comp.id);   // post-commit
+    _queueIfSwitchedOn(gate.comp.id, wasOn);
     res.json({ ok: true, ..._eventPayload(gate.comp.id) });
   });
 
@@ -225,12 +245,14 @@ module.exports = function register(app) {
     const gate = _eventWriteDenied(req, res);
     if (gate.sent) return gate.sent;
     const adminId = getAdminIdentity(req);
+    const wasOn = _emailOn(gate.comp.id);
     const txn = db.transaction(() => {
       db.prepare("UPDATE competitions SET certificate_config=NULL WHERE id=?").run(gate.comp.id);
       recordCompetitionEvent(gate.comp.id, "certificate_config_changed", adminId, { cleared: true, ...reqContext(req) });
     });
     runTxnWithMirrorBuffer(() => txn());
     _invalidateCompetitionCache(gate.comp.id);
+    _queueIfSwitchedOn(gate.comp.id, wasOn);
     res.json({ ok: true, ..._eventPayload(gate.comp.id) });
   });
 

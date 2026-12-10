@@ -529,8 +529,9 @@ nothing.
   holder is no longer in the event, or the certificate has been revoked.
 
 The email is part of the event's certificate design, in the designer's
-**Congratulations email** section: **Email certificates to their holders** turns it
-off for the event (or, in the platform design, for the whole platform); you can
+**Congratulations email** section: **Issue and email certificates automatically
+when the event ends** turns it off for the event (or, in the platform design, for
+the whole platform); you can
 also change its **Subject**, add a paragraph, rewrite the thank-you paragraph for
 each certificate, and edit the two lines and the **Hashtags** of the LinkedIn post
 that its **Copy my LinkedIn post** button opens (a one-time page, valid for seven
@@ -538,7 +539,10 @@ days, no sign-in needed). The post's verification link follows the design: it is
 there while the certificate shows its ID (the QR is printed only beside the ID),
 and left out when the ID is hidden. `{event}` and `{platform}` are filled in. With the email
 off, nothing is issued on anybody's behalf either — participants collect their
-certificate themselves.
+certificate themselves. Turning the switch back on in an event's own design after
+the event has ended issues and emails its certificates then (as at the end, a few
+minutes later); turning it on in the platform design reaches only events that end
+afterwards. Removing an ended event's **test/dry run** tag does the same.
 
 The certificates issued for an event — holder, tier, score and whether the
 email arrived — are listed in the event workspace's **Certificates** section,
@@ -814,7 +818,10 @@ cannot add questions there; the template keeps the questions it does not
 remove. You can also save a running event as a template from its workspace:
 **⋯ → Save as template** keeps its type, settings, tags and questions (its
 planned length, also after **End Now**), never its people, scores, dates or
-qualifying questions. A template never holds a Checkmarx One key, so an event
+qualifying questions. A template has no sessions, so a Competition's sessions,
+and the sessions each question was chosen for, are left behind; the dialog and
+the confirmation name them, and each event made from the template gets its
+sessions added afresh. A template never holds a Checkmarx One key, so an event
 that creates accounts with its own key gives a template with Checkmarx One
 accounts off; the dialog and the message that confirms it say so. **Save as
 template** refuses a question held by an event you compete in, naming it. An event admin can spin up templates but not make or change
@@ -2005,8 +2012,12 @@ question starts. Three rules hold it steady:
   remove it from the event.
 
 Each change is recorded on the event's History. Deleting a session a question was
-chosen for leaves it in the sessions still chosen; if none is left it is back in
-every session. Cloning an event keeps each question's sessions, matched by the
+chosen for leaves it in the sessions still chosen. If the delete would leave a
+question in no chosen session, it goes back to every session, so while no other
+session has started that is what happens; once another session has started the
+delete is refused, naming the question, because it would change that session's
+set (its maximum, percentages and who has finished) after the fact. Choose
+another session for the question with its **Sessions** chip first, then delete. Cloning an event keeps each question's sessions, matched by the
 sessions' order; a template does not record them.
 
 Three things the dialog will not let you do, and tells you why rather than
@@ -3212,7 +3223,8 @@ such events are checked, and the card says so when there are more; a role
 without the **See and download certificates, preview designs** permission sees
 none), and when they joined, last signed in and who approved them. Its buttons are
 the row's own: **Edit profile**, **History**, and **Impersonate** where the row
-offers it. An event admin's card lists only the events they organise. On a phone
+offers it, plus **Export data**, the person export (see *Exporting a person's
+history*). An event admin's card lists only the events they organise. On a phone
 it opens as a sheet from the bottom of the screen.
 
 From this tab you can:
@@ -3812,7 +3824,10 @@ never included, and answers to a sealed question you did not write are withheld.
 For an event admin the file covers only the events they organise. Unlike the
 full event export, competing in an event does not stop you exporting a fellow
 competitor's data this way: the event's questions are all sealed, so their
-answers stay withheld. There is no button for this yet; it is
+answers stay withheld. It is **Export data** on the person's profile card in
+**People** (a ZIP of CSV files; offered to a role holding **Export event,
+participant and question data**, and to an event admin only for a participant in
+one of their events). The JSON form is the API route
 `GET /api/admin/participants/{id}/export/full`. Each download is recorded in the
 audit log.
 
@@ -4183,6 +4198,10 @@ Two more columns are in the file only: **Time on Platform** and **Time on
 Platform (ms)** — the net active time behind the **Record time on platform**
 setting. They are always there, and their cells are left **blank** on an event
 that does not record it, so a blank is never mistaken for a measured zero.
+
+The last two, **Percent** and **Max Points**, are filled on an overall board that
+ranks by percentages: the share of their own session's points the person scored,
+and the maximum it is a share of. On any other board they are left blank.
 
 Time to solve and time on platform each appear twice, once formatted as on
 screen and once in raw milliseconds, so you can sort or average the column in a

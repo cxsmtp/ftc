@@ -753,8 +753,9 @@ its activity already says it failed).
 
 They are all in the event's workspace: **⋯ → Export everything** and **⋯ →
 Clone**, and **New event** in the sidebar (pick a template, then **Create
-event** in its quick spin). The person export is an API route (see the API
-reference). While you compete in an event, **Export everything** and **Clone**
+event** in its quick spin). The person export is **Export data** on a
+participant's profile card in **People** (for a participant in one of your
+events). While you compete in an event, **Export everything** and **Clone**
 are refused to you there; **Export Activity** stays, with the other reads (a
 fellow competitor's person export among them: that event's questions are all
 sealed, so their answers stay withheld), and its Overview keeps only the live
