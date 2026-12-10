@@ -19,7 +19,15 @@
 // a global admin may instead name `move_to` (another topic's id, or null for no
 // topic) and the questions move first, in the same transaction. A scoped
 // creator may delete only an empty topic: they cannot see every question that
-// might be filed under it.
+// might be filed under it. For the same reason a scoped creator may RENAME their
+// topic only while every question filed under it is one they may edit (their
+// own, or one of their events' own: `taskEditDenied`'s rule, `_outsideScope`);
+// one filed there by somebody else's question refuses it (409
+// `topic_held_outside_scope`), and the list's `can_manage` says so first.
+//
+// Moving questions out (delete with `move_to`) bumps each moved question's
+// `updated_at`, so an editor opened before the move 409s on its stale save
+// rather than filing the question back under the deleted topic.
 //
 // Audited as orphaned `topic` events (created / edited / deleted) with the
 // request context. Registered from server.js with absolute, method-specific
@@ -39,6 +47,25 @@ function _mayManage(req, row) {
   return !!me && row.created_by_id === me;
 }
 
+/**
+ * For a scoped caller, how many questions filed under each topic (or under
+ * `topicId` alone) they may NOT edit: `taskEditDenied`'s rule in SQL (their own,
+ * by `created_by_id`, or an event's own question of an event in their scope).
+ * A Map topic id -> count; empty for an unscoped caller.
+ */
+function _outsideScope(req, topicId) {
+  const ids = scopedCompetitionIds(req);
+  if (ids === null) return new Map();
+  const rows = db.prepare(
+    `SELECT t.topic_id AS id, COUNT(*) AS n FROM tasks t
+      WHERE t.topic_id IS NOT NULL${topicId ? " AND t.topic_id = ?" : ""}
+        AND NOT (IFNULL(t.created_by_id = ?, 0) OR IFNULL(t.owner_competition_id IN (SELECT value FROM json_each(?)), 0))
+      GROUP BY t.topic_id`
+  ).all(...(topicId ? [topicId] : []), actorId(req), JSON.stringify(ids));
+  return new Map(rows.map(r => [r.id, r.n]));
+}
+const OUTSIDE_SCOPE_REFUSAL = "Questions somebody else made are filed under this topic, so renaming it would change how they are filed. Ask an administrator to rename it.";
+
 module.exports = function register(app) {
   app.get("/api/admin/topics", requireAdmin, (req, res) => {
     const vis = taskVisibilitySql(req, "t");
@@ -46,13 +73,15 @@ module.exports = function register(app) {
       `SELECT t.topic_id AS id, COUNT(*) AS n FROM tasks t WHERE t.topic_id IS NOT NULL AND t.owner_competition_id IS NULL${vis.clause} GROUP BY t.topic_id`
     ).all(...vis.params).map(r => [r.id, r.n]));
     const rows = db.prepare("SELECT id, name, created_by_id FROM topics ORDER BY name COLLATE NOCASE, id").all();
+    const outside = _outsideScope(req);
     res.json(rows.map(r => {
-      const may = _mayManage(req, r);
+      const mine = _mayManage(req, r);
+      const may = mine && !outside.get(r.id);
       return {
         id: r.id, name: r.name,
         question_count: counts.get(r.id) || 0,
         can_manage: may,
-        ...(may ? {} : { manage_refusal: "Only the person who made this topic, or an administrator, can rename or delete it." }),
+        ...(may ? {} : { manage_refusal: mine ? OUTSIDE_SCOPE_REFUSAL : "Only the person who made this topic, or an administrator, can rename or delete it." }),
       };
     }));
   });
@@ -87,6 +116,11 @@ module.exports = function register(app) {
     if (to === row.name) return res.json({ ok: true, id: row.id, name: row.name, changed: false });
     const clash = T.topicByName(db, to);
     if (clash && clash.id !== row.id) return res.status(409).json({ error: `A topic called "${clash.name}" already exists.`, code: "topic_exists", id: clash.id, name: clash.name });
+    // A scoped creator renames only a topic holding nothing they may not edit
+    // (the delete rule's reason: they cannot see every question filed there).
+    // Asked here, with no await before the write.
+    const outside = _outsideScope(req, row.id).get(row.id) || 0;
+    if (outside) return res.status(409).json({ error: OUTSIDE_SCOPE_REFUSAL, code: "topic_held_outside_scope", questions: outside });
     db.prepare("UPDATE topics SET name=?, updated_at=? WHERE id=?").run(to, now().toISOString(), row.id);
     recordOrphanedAuditEvent("topic", row.id, "edited", getAdminIdentity(req), { changes: { name: { from: row.name, to } }, ...reqContext(req) });
     res.json({ ok: true, id: row.id, name: to, changed: true });
@@ -112,7 +146,10 @@ module.exports = function register(app) {
     const txn = db.transaction(() => {
       const held = db.prepare("SELECT COUNT(*) AS n FROM tasks WHERE topic_id=?").get(row.id).n;
       if (held && (!hasMove || scoped)) return { refused: held };
-      const n = held ? db.prepare("UPDATE tasks SET topic_id=? WHERE topic_id=?").run(target ? target.id : null, row.id).changes : 0;
+      // `updated_at` moves with the topic: an editor opened before the move then
+      // 409s its stale save (`expectedUpdatedAt`) instead of re-filing the
+      // question under the topic being deleted.
+      const n = held ? db.prepare("UPDATE tasks SET topic_id=?, updated_at=? WHERE topic_id=?").run(target ? target.id : null, now().toISOString(), row.id).changes : 0;
       db.prepare("DELETE FROM topics WHERE id=?").run(row.id);
       return { moved: n };
     });

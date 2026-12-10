@@ -286,7 +286,8 @@ The bank is organised by **topic**: filter by one with the **Topic** box, and
 file a question under one in its editor's **Topic and sharing** row (**+ New
 topic** makes one). Participants see a question's topic as its category. You can
 rename or delete topics you made yourself (a topic still holding questions must
-be emptied first); an administrator manages the rest. Questions no longer show
+be emptied first, and one holding a question somebody else made cannot be
+renamed by you); an administrator manages the rest. Questions no longer show
 tags.
 
 ### What you can see

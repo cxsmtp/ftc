@@ -491,11 +491,11 @@ keeps itself up to date: about every 15 seconds while you are using the page,
 less often while it sits idle (on an open challenge the play bar shows it
 instead, so the page says it once). When the clock runs out the countdown is
 replaced by the event's name and *Ended*.
-
 ![Challenges grid](../screenshots/participant/04-tasks-list.png)
 
-Each card shows difficulty (Easy / Medium / Hard), points, and a short
-description. Solved ones get a green checkmark. Click a card to open it.
+Each card shows difficulty (Easy / Medium / Hard), points, and the opening
+words of the question; the whole question is on the challenge itself. Solved
+ones get a green checkmark. Click a card to open it.
 
 **A challenge fills the screen**, on a phone and on a laptop alike. Along the top
 runs the **play bar**: which challenge you are on (**Challenge 3 / 8**) with a

@@ -2254,7 +2254,9 @@ form, and what the sign-up form behind the link asks for.
     started a participant is **not on the leaderboard** (Rankings, the
     participant board and its exports), and *Time on platform*, where
     recorded, counts nothing for them. The participants see a line on the
-    question list saying when their time starts.
+    question list saying when their time starts. The list shows only each
+    question's opening words (on every event), so nobody can read the
+    questions there before their time starts.
   - **When they enter the event**: their time starts as they enter the
     running event (or its session). Every event created before this setting
     existed keeps this rule, so no finished or running board changes.
@@ -3038,7 +3040,8 @@ reaches them, and it does not affect scoring, ordering or the leaderboard.
   once), or delete one. A topic still holding questions asks where they go — to
   another topic, or to none — before it is deleted; questions are never deleted
   with it. An administrator can rename or delete any topic; an event admin only
-  the topics they made, and deletes one only once it is empty.
+  the topics they made, renames one only while every question filed under it
+  is theirs or one of their events' own, and deletes one only once it is empty.
 
 **Tags are no longer shown or edited.** Questions used to carry free-form tags,
 and a tag written `category:<name>` was shown to participants. Each question's
