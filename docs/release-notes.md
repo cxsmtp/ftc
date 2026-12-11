@@ -6,6 +6,21 @@ differently and what visible breakage was fixed. A version that changed nothing
 you or a participant would notice is not listed, so the version in the header
 is sometimes newer than the top entry.
 
+## 9.4.0 — 11 December 2026
+
+### New and changed
+
+- **Start without a mail server.** For operators: the app now starts with email off when no mail server is set, and superadmins see a banner with a Set up email button until one is saved in Settings.
+- **An event's invitations.** For organisers: the Participants section of an event lists its invitations with their status, and each one can be re-sent or cancelled.
+- **Re-send many certificates at once.** For organisers: tick holders in the Issued list and press Re-send email, or re-send to everyone not yet emailed.
+- **Templates keep sessions.** For organisers: saving a Competition as a template keeps its sessions and which questions each one asks, and the template editor can change them.
+- **Copies name what they leave out.** For organisers: copying an event or saving a template now says when a session or a question's session choice could not be kept.
+
+### Fixed
+
+- **Certificate actions on one line.** For organisers: the Issued list's PDF, PNG, Re-send and Revoke buttons sit side by side on a wide screen instead of stacking.
+- **Copies open on time.** For organisers: a copied event whose first session had been cut short now opens its first session at the copy's start.
+
 ## 9.3.1 — 10 December 2026
 
 ### New and changed
