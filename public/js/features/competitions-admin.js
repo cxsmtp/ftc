@@ -1389,7 +1389,12 @@ export function openCompetitionForm(editId,opts){
 
   // Determine mode: single vs multi
   const existingTimeslots=comp?.timeslots||[];
-  const isMulti=existingTimeslots.length>0;
+  // A template's sessions (owner decision, 10 Dec 2026): a create from one opens
+  // with them as session rows, each its offset after the start, and its spawn
+  // makes them (the save adopts those, `_adoptSpawnedSessions`). Only where the
+  // kind runs sessions; a template holds two or more, or none.
+  const tplSessions=(!comp&&tpl&&Array.isArray(tpl.sessions)&&tpl.sessions.length>=2&&showSessions)?tpl.sessions:[];
+  const isMulti=existingTimeslots.length>0||tplSessions.length>0;
   const hasAnySlotStarted=existingTimeslots.some(ts=>{const st=computeCompStatus(ts);return st==='live'||st==='ended';});
   // The mode the form opens with: the row's on an edit, the template's on a
   // create from one, else the server's create default (per session). Both
@@ -1691,7 +1696,7 @@ ${_regEnded?'      <p class="comp-form-reveal-hint"><strong>This event has ended
     <h3 class="modal-title" id="comp-form-title">${esc(title)}</h3>
     ${tpl?`<p class="comp-form-from" id="comp-form-from">${ICO.copy} Starting from the template <strong>${esc(tpl.name)}</strong>${
       tpl.task_count?` &middot; its ${tpl.task_count} question${tpl.task_count===1?'':'s'} and join-link settings come with it`:' &middot; its join-link settings come with it'
-    }. Change anything below.</p>`:''}
+    }${tplSessions.length?`, and its ${tplSessions.length} sessions with the questions each one asks, below`:''}. Change anything below.</p>`:''}
     <input type="hidden" id="comp-edit-id" value="${esc(editId||'')}"/>
     ${lockName?'<p class="comp-form-lock-note">This event has ended. Name and start time cannot be changed.</p>'
      :lockStart?`<p class="comp-form-lock-note">${_startLockNote(_startLockReason)}</p>`:''}
@@ -2011,6 +2016,14 @@ ${_regEnded?'      <p class="comp-form-reveal-hint"><strong>This event has ended
       const tsStatus=computeCompStatus(ts);
       const locked=tsStatus!=='upcoming';
       addCompFormSession(ts.name,new Date(ts.start_time),ts.duration_minutes,ts.id,locked,tsStatus,ts.updated_at||null);
+    });
+    // A template's sessions, each its offset after the form's start; each row
+    // remembers which template session it is (the save adopts the spawned one).
+    const base=_compFormGetStartDate()||new Date();
+    tplSessions.forEach((ts,i)=>{
+      addCompFormSession(ts.name,new Date(base.getTime()+ts.offset_minutes*60000),ts.duration_minutes);
+      const row=list?.lastElementChild;
+      if(row)row.dataset.tplIndex=String(i);
     });
   }
   // Initialise end time preview for single session mode
@@ -3075,6 +3088,43 @@ function _compRowHolds(row,body){
   });
 }
 
+// A TEMPLATE'S SESSIONS (owner decision, 10 Dec 2026): its spawn makes them, so
+// this form's session rows seeded from them must save as EDITS of those, never
+// as new sessions beside them. Matched once per form, by name (a template's
+// session names are unique and the spawn gives each its template name), then
+// each row seeded from template session i takes that session's id; one the
+// admin removed (or every one, in single-session mode or for a kind without
+// sessions) is queued for the save's ordinary delete step. Answers false when
+// the spawned event's sessions could not be read (nothing is sent then).
+async function _adoptSpawnedSessions(tpl,fd,formOv,compId){
+  if(!tpl||!Array.isArray(tpl.sessions)||!tpl.sessions.length||!formOv)return true;
+  if(!formOv._tplSlotIds){
+    const list=await fetchJsonList(`/api/admin/competitions/${encodeURIComponent(compId)}/timeslots`);
+    if(!Array.isArray(list)){showToast(`Created the event from the template, but its sessions could not be read, so these settings were not saved. Press Finish creating to try again.`,'error');return false;}
+    const byName=new Map(list.map(t=>[String(t.name).toLowerCase(),t.id]));
+    formOv._tplSlotIds=tpl.sessions.map(t=>byName.get(String(t.name).toLowerCase())||null);
+  }
+  const ids=formOv._tplSlotIds;
+  const kept=new Set();
+  if(fd.mode==='multi'){
+    const rows=[...document.querySelectorAll('#comp-sessions-list .session-form-row')];
+    rows.forEach((row,j)=>{
+      if(row.dataset.tplIndex===undefined)return;
+      const i=Number(row.dataset.tplIndex),sid=ids[i];
+      if(!sid)return;
+      kept.add(i);
+      row.dataset.tsId=sid;
+      if(fd.sessions[j])fd.sessions[j].existingId=sid;
+    });
+  }
+  ids.forEach((sid,i)=>{
+    if(!sid||kept.has(i))return;
+    if(!S._pendingSlotDeletes.includes(sid))S._pendingSlotDeletes.push(sid);
+    ids[i]=null;   // queued once; the delete step owns it from here
+  });
+  return true;
+}
+
 async function _spawnFromTemplate(tpl,fd){
   const soon=Date.now()+60000;
   const st=fd.start_time?new Date(fd.start_time).getTime():NaN;
@@ -3446,6 +3496,7 @@ export async function saveCompetition(){
         _settingsHeld=_compRowHolds(_row,body);
       }
     }
+    if(!(await _adoptSpawnedSessions(tpl,fd,_formOv,id))){_markSpawnedForm(spawned);return null;}
   }
 
   // Delete the sessions the admin removed (the Remove button, and since v7.21.1

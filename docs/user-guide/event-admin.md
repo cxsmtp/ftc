@@ -749,7 +749,7 @@ its activity already says it failed).
   and invitations, covering **only your events**: anything from somebody else's
   events is left out, and so are your event team's lead records.
 - **Clone event** — copy one of your events into a new, upcoming one (settings,
-  tags, questions, sessions; never people, answers, the join link, the event
+  tags, questions, sessions and the questions each session asks; never people, answers, the join link, the event
   team and its lead targets, the event's look or its own certificate design). You
   become the organiser of the copy. Starting an event from a template works the
   same way, and both need at least one event of your own: if every event you
@@ -761,6 +761,8 @@ its activity already says it failed).
   delete a template, or save an event as one. A question you cannot see is left
   out of the event you create and counted, never named: its id and title are
   hidden from you in the template and in the message that confirms the event. A
+  Competition template brings its sessions, the first at the start you choose
+  and the others spaced as the template sets them, each asking its questions. A
   question held by an event you compete in is left out of an event you create
   from a template or by cloning, and the message names it with that reason.
   The quick spin offers **Add the qualifying questions**, ticked for a Booth

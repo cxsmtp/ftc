@@ -2412,10 +2412,13 @@ const FORCED_TEXT = {
   late_entry_deadline_at: 'the pinned late-entry deadline (it did not fit the new end)',
   late_entry_closed: 'the early close of late entries (the copy takes late entries for the usual time after its end)',
   sessions: 'the sessions (the new type has none)',
+  task_sessions: 'the session choice of a question whose every chosen session was left out (it is asked in every session)',
 };
 const SESSION_SKIP_TEXT = {
   ended_before_start: 'it was ended before it started',
   starts_before_event: 'it started before the event',
+  too_many: 'a template holds at most 20 sessions',
+  only_one: 'a template holds two or more sessions or none, so the event itself runs as that one',
 };
 /** " Not carried over: trusted network IPs (…); session “B” (…)." — or ''. */
 export function notCarriedSummary(forced, sessions) {
@@ -2424,21 +2427,22 @@ export function notCarriedSummary(forced, sessions) {
   return parts.length ? ` Not carried over: ${parts.join('; ')}.` : '';
 }
 
-// A template records no sessions (a single schedule), so a sessioned event's
-// sessions, and the sessions each question was chosen for, are left behind.
-// Said in the dialog before the press and in the message after it.
-function _tplSessionsLeft(c) {
+// A template keeps a sessioned event's sessions, as planned, and the sessions
+// each question is asked in (owner decision, 10 Dec 2026); each event made from
+// it gets them at its own start. Said in the dialog before the press; the
+// message after it counts what was kept and names anything left out.
+function _tplSessionsKept(c) {
   const n = (c.timeslots || []).length;
-  return n ? `its ${n === 1 ? 'session' : `${n} sessions`} and the sessions each question was chosen for (a template has no sessions: add them to each event made from it)` : '';
+  return n ? `its ${n === 1 ? 'session' : `${n} sessions`} and the questions each session asks, re-timed from the start of each event made from it` : '';
 }
 
 export function wsSaveTemplate() {
   const c = _comp();
   if (!c) return;
-  const sessionsLeft = _tplSessionsLeft(c);
+  const sessionsKept = _tplSessionsKept(c);
   _formDialog('ws-tpl-dialog', 'Save as template', `
     <p class="ws-dialog-lede">Keeps this event's type, settings, tags and questions so anyone can spin up the same event in a minute. People, scores and dates are not kept.</p>
-    ${sessionsLeft ? `<p class="settings-hint" data-tpl-sessions-note>Not kept: ${esc(sessionsLeft)}.</p>` : ''}
+    ${sessionsKept ? `<p class="settings-hint" data-tpl-sessions-note>Also kept: ${esc(sessionsKept)}.</p>` : ''}
     ${_ownKeyAccountsOffNote(c, 'template')}
     <div class="form-group"><label for="ws-tpl-name">Template name</label><input id="ws-tpl-name" type="text" maxlength="120" required value="${esc(c.name.slice(0, 120))}"/></div>
     <div class="form-group"><label for="ws-tpl-desc">Description <span class="muted">(optional)</span></label><textarea id="ws-tpl-desc" rows="2" maxlength="500"></textarea></div>`,
@@ -2451,8 +2455,9 @@ export function wsSaveTemplate() {
     if (!r || !r.ok) { err((d && d.error) || 'Could not save the template.'); return; }
     close();
     const left = Array.isArray(d.skipped_challenges) ? d.skipped_challenges : [];
-    const notCarried = notCarriedSummary(d.forced_settings);
-    const sessionsNote = sessionsLeft ? ` Not kept: ${sessionsLeft}.` : '';
-    showToast(`Saved template “${name}”.${skippedSummary(left)}${notCarried}${sessionsNote}`, left.length || notCarried || sessionsNote ? 'info' : 'success');
+    const notCarried = notCarriedSummary(d.forced_settings, d.skipped_sessions);
+    const kept = Number(d.sessions_kept || 0);
+    const keptNote = kept ? ` It keeps ${kept} session${kept === 1 ? '' : 's'}.` : '';
+    showToast(`Saved template “${name}”.${keptNote}${skippedSummary(left)}${notCarried}`, left.length || notCarried ? 'info' : 'success');
   });
 }

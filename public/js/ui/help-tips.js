@@ -49,6 +49,7 @@ export const HELP_TIPS = {
     default: "Recommended setup opens the form filled in the way most events of that type run; Start blank opens it empty. Either way you add questions and invite people from the event's workspace after you create it.",
     event_admin: "Recommended setup starts an event of that type set up the way most of them run: give it a name and a start. You add questions and invite people from the event's workspace afterwards.",
   },
+  "templates.sessions": "A Competition can run in sessions, such as a morning and an evening sitting. Each event made from this template gets these sessions at its own start, the first opening with the event. A question is asked in every session unless you untick sessions beside it under Questions.",
   "templates.deleted": "Deleted templates wait here so one press of Restore brings them back. After the restore window they are removed for good.",
   "event.kind": "The type decides how the event runs: a short walk-up stand, a timed ranked contest, or a self-paced program to a deadline. The sentence under the choice describes the selected type. The form shows only the settings that type can use, and you can change the type until the event starts.",
   "event.name": "What participants and organisers see in lists, emails and on certificates. Each event needs its own name. It cannot be changed after the event ends.",

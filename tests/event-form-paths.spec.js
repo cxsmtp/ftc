@@ -794,13 +794,15 @@ test.describe("Save as template, from the workspace", () => {
     await expect(toastOf(withKey), "the message says it after")
       .toHaveText(`Saved template “${withKey}”. Not carried over: Checkmarx One accounts (turned off: the event used its own Checkmarx One key, which is never copied).`, { timeout: 15000 });
 
-    // A Competition with sessions: what a template cannot hold is named before
-    // and after the press (the plain event above has none, its CONTROL).
-    const left = "its 2 sessions and the sessions each question was chosen for (a template has no sessions: add them to each event made from it)";
+    // A Competition with sessions: a template keeps them and the questions each
+    // asks (owner decision, 10 Dec 2026), said before the press and counted
+    // after it (the plain event above has none, its CONTROL).
+    const kept = "its 2 sessions and the questions each session asks, re-timed from the start of each event made from it";
     await saveVia(sessioned, async (dlg) => {
-      await expect(dlg.locator("[data-tpl-sessions-note]"), "the dialog names what it leaves behind").toHaveText(`Not kept: ${left}.`);
+      await expect(dlg.locator("[data-tpl-sessions-note]"), "the dialog says what it keeps").toHaveText(`Also kept: ${kept}.`);
     });
-    await expect(toastOf(sessioned), "the message says it after").toHaveText(`Saved template “${sessioned}”. Not kept: ${left}.`, { timeout: 15000 });
+    await expect(toastOf(sessioned), "the message counts them after").toHaveText(`Saved template “${sessioned}”. It keeps 2 sessions.`, { timeout: 15000 });
+    expect(JSON.parse(dbGet("SELECT sessions s FROM event_templates WHERE name=?", sessioned).s).map(x => [x.offset_minutes, x.duration_minutes]), "the template holds them").toEqual([[0, 30], [60, 30]]);
 
     const stored = (name) => JSON.parse(dbGet("SELECT settings s FROM event_templates WHERE name=?", name).s).cxone_disabled;
     expect(stored(withKey), "the template creates no accounts").toBe(true);

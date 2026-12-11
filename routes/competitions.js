@@ -3244,9 +3244,10 @@ _registerBlueprintRoutes(app);
 // WHAT A NEW EVENT TAKES. Every event SETTING (the columns the create form and
 // the PUT write), its tags, its challenge ASSIGNMENTS (same challenges; the
 // per-event numbers are assigned afresh, lazily, when it goes live, exactly as
-// for a hand-built event), and — clone only — its sessions re-based so the first
-// starts at the new start, and a pinned late-entry deadline re-based relative to
-// the new end. The schedule copied is the PLAN: for a row End Now cut short, the
+// for a hand-built event), its sessions re-based so the first starts at the new
+// start (a clone: the source's, as planned; a spawn: the template's, stored as
+// minutes after the start) with the sessions each question is asked in, and —
+// clone only — a pinned late-entry deadline re-based relative to the new end. The schedule copied is the PLAN: for a row End Now cut short, the
 // start and length it had before (`_plannedSchedule`). Qualifying questions are
 // per-event copies, so they are never shared: the new event gets its own
 // ("Add the qualifying questions"). NEVER: participants, group bindings, submissions, hints, presence,
@@ -3300,7 +3301,7 @@ const { DEADLINE_MAX_SPAN_MINUTES } = require("../lib/competitions");
 const { taskViewDenied, isEventAdmin } = require("../lib/event-admin");
 const { unsealedAssignmentDenied, competitorEventsForTask } = require("../lib/staff-compete");
 const { QUALIFYING_PREFIX, DEFAULT_QUALIFYING, qualifyingKeyFromTags } = require("../lib/qualifying");
-const { carryTaskSessions } = require("../lib/session-tasks");   // per-session question sets: a clone carries them by session order
+const { carryTaskSessions, taskSessionsMap } = require("../lib/session-tasks");   // per-session question sets: a clone and a spawn carry them
 const { copyForNewEvent, removeEventOwnedQuestions } = require("../lib/event-copies");   // a clone or spawn gets fresh copies; an event DELETE takes its own questions
 
 // The template settings are the create form's own fields, so the SAME rules
@@ -3330,7 +3331,7 @@ const _TEMPLATE_BODY_SCHEMA = Object.freeze({
   description: { type: "string", allowEmpty: true, max: TEMPLATE_DESCRIPTION_MAX, label: "Description" },
   event_kind: { type: "enum", required: true, values: EVENT_KINDS.map(k => k.value), label: "Event type" },
 });
-const _TEMPLATE_CREATE_KEYS = new Set(["name", "description", "event_kind", "settings", "task_ids"]);
+const _TEMPLATE_CREATE_KEYS = new Set(["name", "description", "event_kind", "settings", "task_ids", "sessions"]);
 const _TEMPLATE_BODY_KEYS = new Set([..._TEMPLATE_CREATE_KEYS, "expectedUpdatedAt"]);
 const _CLONE_SCHEMA = Object.freeze({
   name: COMPETITION_FIELD_SCHEMA.name,
@@ -3680,6 +3681,129 @@ function _bpValidateTemplateTasks(req, raw, kind, settings) {
   return { ids };
 }
 
+// ── TEMPLATE SESSIONS (owner decision, 10 Dec 2026: "templates/clones that keep
+// sessions and each session's questions") ───────────────────────────────────
+//
+// A template's sessions are `event_templates.sessions`, a JSON array, one entry
+// per session in the order given, two or more of them or none (the event form's
+// multi-session rule):
+//   { name, offset_minutes, duration_minutes, task_ids }
+// `offset_minutes` is when the session starts, in minutes after the event's
+// start (the first session starts WITH the event: its offset is 0, refused
+// otherwise, so a spawn's first session opens at the new event's start);
+// `duration_minutes` its length; `task_ids` the template questions asked in
+// THIS session when they are not asked in every one. A question no session's
+// list names is asked in every session (the event model: no row is every
+// session); one every session's list names is the same thing, and is stored as
+// that (normalised out). Strict on write (a named 400 per rule), re-judged at
+// every spawn (409 `template_invalid`), tolerant on read (`_bpStoredSessions`).
+// Only a kind whose sessions are `many` may hold any (`template_sessions_forbidden`).
+const TEMPLATE_MAX_SESSIONS = 20;
+const _TEMPLATE_SESSION_KEYS = new Set(["name", "offset_minutes", "duration_minutes", "task_ids"]);
+const _SESSION_MAX_MINUTES = 525600;   // routes/sessions.js SESSION_FIELD_SCHEMA's duration cap, and a year of offset
+const _CTRL_CHARS_RE = /[\u0000-\u001f\u007f-\u009f]/;
+
+/** A template's STORED sessions, read tolerantly: anything that is not a usable entry is dropped. */
+function _bpStoredSessions(row) {
+  const v = _bpParse(row && row.sessions, []);
+  if (!Array.isArray(v)) return [];
+  return v.filter(x => x && typeof x === "object" && !Array.isArray(x) && typeof x.name === "string"
+    && Number.isInteger(x.offset_minutes) && Number.isInteger(x.duration_minutes))
+    .map(x => ({ name: x.name, offset_minutes: x.offset_minutes, duration_minutes: x.duration_minutes,
+      task_ids: Array.isArray(x.task_ids) ? x.task_ids.filter(t => typeof t === "string") : [] }));
+}
+
+/**
+ * Validate a template's sessions for a kind and its question list. `{ values }`
+ * (normalised) or `{ error, code, field?, task_id? }`.
+ */
+function _bpValidateTemplateSessions(raw, kind, taskIds) {
+  if (raw === undefined || raw === null) return { values: [] };
+  const bad = (error, code = "template_sessions_invalid", extra = {}) => ({ error, code, ...extra });
+  if (!Array.isArray(raw)) return bad("sessions must be a list of sessions.");
+  if (!raw.length) return { values: [] };
+  if (eventPolicy(kind).sessions !== "many") {
+    return bad(`${eventKindPhrase({ event_kind: kind })} has no sessions, so a template of it holds none. Remove the sessions, or make it a Competition template.`, "template_sessions_forbidden");
+  }
+  if (raw.length > TEMPLATE_MAX_SESSIONS) return bad(`A template holds at most ${TEMPLATE_MAX_SESSIONS} sessions.`);
+  // Two or more, or none: the event form's own rule ("Multiple session mode
+  // requires at least 2 sessions"). With one, the event itself is that session.
+  if (raw.length < 2) return bad("A template holds two or more sessions, or none: with one, the event itself runs as that session.", "template_sessions_need_two");
+  const known = new Set(taskIds || []);
+  const out = [];
+  const names = new Set();
+  for (let i = 0; i < raw.length; i++) {
+    const e = raw[i];
+    const at = `Session ${i + 1}`;
+    if (!e || typeof e !== "object" || Array.isArray(e)) return bad(`${at} must be an object with a name, a start and a length.`, undefined, { field: `sessions[${i}]` });
+    const unknown = Object.keys(e).find(k => !_TEMPLATE_SESSION_KEYS.has(k));
+    if (unknown !== undefined) return bad(`${at} has an unknown entry: ${String(unknown).slice(0, 60)}. A session takes a name, offset_minutes, duration_minutes and task_ids.`, undefined, { field: `sessions[${i}].${String(unknown).slice(0, 60)}` });
+    if (typeof e.name !== "string" || !e.name.trim()) return bad(`${at} needs a name.`, undefined, { field: `sessions[${i}].name` });
+    const name = e.name.trim();
+    if (name.length > 120) return bad(`${at}'s name is longer than 120 characters.`, undefined, { field: `sessions[${i}].name` });
+    if (_CTRL_CHARS_RE.test(name)) return bad(`${at}'s name holds a control character.`, undefined, { field: `sessions[${i}].name` });
+    const key = name.toLowerCase();
+    if (names.has(key)) return bad(`Two sessions are called “${name}”. Give each session its own name.`, "template_session_name_taken", { field: `sessions[${i}].name` });
+    names.add(key);
+    if (!Number.isInteger(e.offset_minutes) || e.offset_minutes < 0 || e.offset_minutes > _SESSION_MAX_MINUTES) {
+      return bad(`${at} (“${name}”) must start a whole number of minutes after the event's start, from 0 to ${_SESSION_MAX_MINUTES}.`, undefined, { field: `sessions[${i}].offset_minutes` });
+    }
+    if (!Number.isInteger(e.duration_minutes) || e.duration_minutes < 1 || e.duration_minutes > _SESSION_MAX_MINUTES) {
+      return bad(`${at} (“${name}”) must run a whole number of minutes, from 1 to ${_SESSION_MAX_MINUTES}.`, undefined, { field: `sessions[${i}].duration_minutes` });
+    }
+    let tids = [];
+    if (e.task_ids !== undefined && e.task_ids !== null) {
+      if (!Array.isArray(e.task_ids) || e.task_ids.some(x => typeof x !== "string")) return bad(`${at}'s task_ids must be a list of question ids.`, undefined, { field: `sessions[${i}].task_ids` });
+      tids = [...new Set(e.task_ids.map(x => x.trim()).filter(Boolean))];
+      const stray = tids.find(t => !known.has(t));
+      // Every id a session names must be one of the template's own questions. A
+      // qualifying question never is (the template's list refuses it: it is
+      // asked of everyone), so a session can never narrow one.
+      if (stray !== undefined) return bad(`${at} (“${name}”) names a question the template does not hold. Add it to the template's questions first, or leave it out of the session.`, "template_session_task_unknown", { task_id: stray.slice(0, 64) });
+    }
+    out.push({ name, offset_minutes: e.offset_minutes, duration_minutes: e.duration_minutes, task_ids: tids });
+  }
+  if (Math.min(...out.map(x => x.offset_minutes)) !== 0) {
+    return bad("The first session starts with the event: give it a start of 0 minutes.", "template_sessions_first_offset");
+  }
+  const chosen = new Set(out.flatMap(x => x.task_ids));
+  // A question every session asks is in every session: stored as none.
+  for (const t of chosen) {
+    if (out.every(x => x.task_ids.includes(t))) for (const x of out) x.task_ids = x.task_ids.filter(y => y !== t);
+  }
+  return { values: out };
+}
+
+/**
+ * A template's sessions as `_materialiseEvent`'s slots (keyed by index) and its
+ * choices as `carryTaskSessions` takes them (question -> session indices).
+ */
+function _bpTemplateSlots(sessions) {
+  const slots = sessions.map((x, i) => ({ srcId: i, name: x.name, duration_minutes: x.duration_minutes, offsetMs: x.offset_minutes * 60_000 }));
+  const choices = new Map();
+  sessions.forEach((x, i) => { for (const t of x.task_ids || []) { if (!choices.has(t)) choices.set(t, []); choices.get(t).push(i); } });
+  return { slots, choices };
+}
+
+/**
+ * An existing event's sessions AS PLANNED (`_plannedSchedule`), spaced as they
+ * were, each with its distance from the earliest session that can be copied
+ * (one at least a minute long), so the first copied session opens at the new
+ * start. The offsets are measured from a session, never from the event row's
+ * own start: no session route writes that column, so on a multi-session event
+ * it is the create-time value and can lie before or after every session (a
+ * negative offset made a copy that was already live or ended). Ordered by
+ * planned start. Shared by the clone and Save as template.
+ */
+function _bpPlannedSlots(src) {
+  const planned = getCompetitionTimeslots(src.id).map(ts => ({ srcId: ts.id, name: ts.name, ..._plannedSchedule("timeslot", ts) }))
+    .sort((a, b) => Date.parse(a.start_time) - Date.parse(b.start_time));
+  const usable = planned.filter(s => Number.isInteger(s.duration_minutes) && s.duration_minutes >= 1);
+  const firstStart = usable.length ? Math.min(...usable.map(s => Date.parse(s.start_time)))
+    : (planned.length ? Math.min(...planned.map(s => Date.parse(s.start_time))) : Date.parse(src.start_time));
+  return planned.map(s => ({ srcId: s.srcId, name: s.name, duration_minutes: s.duration_minutes, offsetMs: Date.parse(s.start_time) - firstStart }));
+}
+
 function _bpDefaultStart() {
   const d = new Date(now().getTime() + 86_400_000);
   d.setUTCSeconds(0, 0);
@@ -3692,7 +3816,7 @@ function _bpDefaultStart() {
  * writes. Returns `{ status, body }`.
  */
 function _materialiseEvent(req, spec) {
-  const { name, startDate, kind, settings, mode, autoEnd, tags, taskIds, slots, latePinOffsetMs, cxoneGroupName, provenance, forcedIn, addQualifying, taskSessionsFrom } = spec;
+  const { name, startDate, kind, settings, mode, autoEnd, tags, taskIds, slots, latePinOffsetMs, cxoneGroupName, provenance, forcedIn, addQualifying, taskSessionChoices, taskSessionsSource } = spec;
   if (startDate.getTime() <= now().getTime()) {
     return { status: 400, body: { error: "A new event must start in the future, so it opens upcoming.", code: "start_time_not_future" } };
   }
@@ -3746,6 +3870,7 @@ function _materialiseEvent(req, spec) {
   const assigned = [];
   const skipped = [];
   let appliedTags = [];
+  let widenedTasks = [];   // questions whose every chosen session was left out (now in every session)
   const createdAt = now().toISOString();
   const txn = db.transaction(() => {
     db.prepare(
@@ -3788,7 +3913,7 @@ function _materialiseEvent(req, spec) {
     const slotMap = new Map();   // source session id -> the copy's (per-session question sets)
     for (const s of keepSlots) {
       const tsId = uuid();
-      if (s.srcId) slotMap.set(s.srcId, tsId);
+      if (s.srcId !== undefined && s.srcId !== null) slotMap.set(s.srcId, tsId);
       const tsStart = new Date(startDate.getTime() + s.offsetMs).toISOString();
       db.prepare("INSERT INTO competition_timeslots (id, competition_id, name, start_time, duration_minutes, created_at, updated_at) VALUES (?,?,?,?,?,?,?)")
         .run(tsId, id, s.name, tsStart, s.duration_minutes, createdAt, createdAt);
@@ -3827,14 +3952,23 @@ function _materialiseEvent(req, spec) {
       }
     }
     // PER-SESSION QUESTION SETS — a clone carries the source's session choices
-    // BY SESSION ORDER: the copy's sessions are created in the source's order (by
-    // start time), so a question in the source's second session is in the copy's
-    // second. A choice naming a session the copy did not get keeps the others; a
-    // question left with none, or naming every session the copy has, is in every
-    // session. Recorded on the new event's History when any was carried.
-    if (taskSessionsFrom && slotMap.size >= 2) {
-      const narrowed = carryTaskSessions(db, taskSessionsFrom, id, { slotMap, taskMap, sessionCount: keepSlots.length });
-      if (narrowed) recordCompetitionEvent(id, "task_sessions_carried", actor, { cloned_from: taskSessionsFrom, questions: narrowed, via: provenance.via, ...reqContext(req) });
+    // and a spawn the template's, each session to the one made from it (a clone:
+    // by the source session's id; a spawn: by the template session's place). A
+    // choice naming a session the new event did not get keeps the others; a
+    // question left with none is in every session and is NAMED (`task_sessions`
+    // in `forced_settings`, `task_sessions_widened`); one naming every session the
+    // new event has is in every session. Recorded on the new event's History
+    // when any was carried or widened.
+    if (taskSessionChoices && taskSessionChoices.size && slotMap.size >= 2) {
+      const carried = carryTaskSessions(db, taskSessionChoices, id, { slotMap, taskMap, sessionCount: keepSlots.length });
+      widenedTasks = carried.widened.map(tid => ({ task_id: taskMap.get(tid), title: (db.prepare("SELECT title FROM tasks WHERE id=?").get(tid) || {}).title || null }));
+      if (carried.narrowed || widenedTasks.length) {
+        recordCompetitionEvent(id, "task_sessions_carried", actor, {
+          ...(taskSessionsSource || {}), questions: carried.narrowed,
+          ...(widenedTasks.length ? { widened: widenedTasks.map(w => w.task_id) } : {}),
+          via: provenance.via, ...reqContext(req),
+        });
+      }
     }
     if (grantOrganiser) {
       db.prepare("INSERT OR IGNORE INTO competition_admins (competition_id, user_id, granted_by, granted_at) VALUES (?,?,?,?)")
@@ -3869,7 +4003,8 @@ function _materialiseEvent(req, spec) {
       skipped_challenges: skipped,
       sessions_copied: keepSlots.length,
       skipped_sessions: skippedSessions,
-      forced_settings: forced,
+      forced_settings: widenedTasks.length ? [...forced, "task_sessions"] : forced,
+      task_sessions_widened: widenedTasks,
       granted_organiser: grantOrganiser,
       qualifying_questions: qualifyingIds.length,
     },
@@ -3921,10 +4056,14 @@ function _templateWire(req, row, { withTasks = false } = {}) {
   }
   const settings = _bpStoredSettings(row);
   const prot = _tplProtection(row);
+  // Each session's questions are withheld exactly as the template's list is.
+  const shown = new Set(visible.map(t => t.id));
+  const sessions = _bpStoredSessions(row).map(x => ({ ...x, task_ids: x.task_ids.filter(t => shown.has(t)) }));
   return {
     id: row.id, name: row.name, description: row.description || "", event_kind: row.event_kind,
     settings: settings && typeof settings === "object" && !Array.isArray(settings) ? settings : {},
     task_ids: visible.map(t => t.id), task_count: visible.length,
+    sessions, session_count: sessions.length,
     withheld_task_count: withheld, missing_task_count: missing,
     is_builtin: !!row.is_builtin, created_at: row.created_at, updated_at: row.updated_at,
     // v8.17.0 — protection. `can_delete` and `delete_refused` come from the SAME
@@ -3960,17 +4099,9 @@ app.post("/api/admin/competitions/:id/clone", requireAdmin, destructiveAdminLimi
   const kind = _v.values.event_kind || _v.values.kind || srcKind;
   const settings = _bpSettingsFromRow(src);
   if (_v.values.duration_minutes !== undefined) settings.duration_minutes = _v.values.duration_minutes;
-  // Sessions as PLANNED (`_plannedSchedule`), spaced as they were, the first one
-  // at the new start. The offsets are measured from the earliest session, never
-  // from the event row's own start: no session route writes that column, so on a
-  // multi-session event it is the create-time value and can lie before or after
-  // every session (a negative offset made a copy that was already live or ended).
-  const planned = getCompetitionTimeslots(src.id).map(ts => ({ srcId: ts.id, name: ts.name, ..._plannedSchedule("timeslot", ts) }));
-  const firstStart = planned.length ? Math.min(...planned.map(s => Date.parse(s.start_time))) : Date.parse(src.start_time);
-  const slots = planned.map(s => ({
-    srcId: s.srcId, name: s.name, duration_minutes: s.duration_minutes,
-    offsetMs: Date.parse(s.start_time) - firstStart,
-  }));
+  // Sessions as PLANNED, spaced as they were, the first copied one at the new
+  // start (`_bpPlannedSlots`).
+  const slots = _bpPlannedSlots(src);
   // A pinned late-entry deadline keeps its distance from the PLANNED end, the
   // end the copied length gives: End Now leaves the pin where it was and cuts
   // the stored end short, so measured from that end the copy's window would
@@ -4019,7 +4150,8 @@ app.post("/api/admin/competitions/:id/clone", requireAdmin, destructiveAdminLimi
     cxoneGroupName: src.cxone_api_key ? null : src.cxone_group_name,
     forcedIn,
     addQualifying: srcHasBuiltinQualifying && !settings.staff_compete ? true : undefined,
-    taskSessionsFrom: src.id,
+    taskSessionChoices: taskSessionsMap(db, src.id),
+    taskSessionsSource: { cloned_from: src.id },
     provenance: { via: "clone", details: { cloned_from: src.id, cloned_from_name: src.name } },
   });
   res.status(out.status).json(out.body);
@@ -4047,6 +4179,7 @@ app.post("/api/admin/competitions/:id/save-as-template", requireAdmin, requireGl
   // Every assigned challenge that could be assigned again (published, fits).
   const taskIds = db.prepare("SELECT task_id FROM competition_tasks WHERE competition_id=? ORDER BY assigned_at, rowid").all(src.id).map(r => r.task_id);
   const keep = [];
+  const tplIdOf = new Map();   // the event's question id -> the id the template names
   const stub = { id: "", name: _v.values.name, event_kind: kind, staff_compete: settings.staff_compete ? 1 : 0 };
   const left = [];
   for (const eid of taskIds.slice(0, TEMPLATE_MAX_TASKS)) {
@@ -4062,22 +4195,61 @@ app.post("/api/admin/competitions/:id/save-as-template", requireAdmin, requireGl
     if (skip && skip.reason === "competing") return res.status(403).json({ error: skip.message, code: "template_task_competing", task_id: tid });
     if (skip && skip.reason !== "locked") { left.push({ task_id: tid, title: t ? t.title : null, reason: skip.reason }); continue; }
     if (!keep.includes(tid)) keep.push(tid);
+    tplIdOf.set(eid, tid);
   }
+  // THE SESSIONS (owner decision, 10 Dec 2026), as a clone takes them: as
+  // PLANNED, spaced as they were from the first one that can be copied
+  // (`_bpPlannedSlots`), in minutes. A session under a minute long, or past the
+  // template's session cap, is left out and named (`skipped_sessions`, the
+  // clone's shape). Each kept question keeps the sessions it is asked in; one
+  // whose every session was left out is asked in every session and named
+  // (`task_sessions` in `forced_settings`).
+  const tplSessions = [];
+  const skippedSessions = [];
+  const keptKey = new Map();   // the event's session id -> the template session's place
+  if (eventPolicy(kind).sessions === "many") {
+    for (const sl of _bpPlannedSlots(src)) {
+      if (!Number.isInteger(sl.duration_minutes) || sl.duration_minutes < 1) { skippedSessions.push({ name: sl.name, reason: "ended_before_start" }); continue; }
+      if (sl.offsetMs < 0) { skippedSessions.push({ name: sl.name, reason: "starts_before_event" }); continue; }
+      if (tplSessions.length >= TEMPLATE_MAX_SESSIONS) { skippedSessions.push({ name: sl.name, reason: "too_many" }); continue; }
+      keptKey.set(sl.srcId, tplSessions.length);
+      tplSessions.push({ name: String(sl.name).slice(0, 120), offset_minutes: Math.round(sl.offsetMs / 60_000), duration_minutes: Math.min(sl.duration_minutes, _SESSION_MAX_MINUTES), task_ids: [] });
+    }
+  }
+  // One session left is no session (`template_sessions_need_two`): named, as the
+  // event itself then runs as that session.
+  if (tplSessions.length === 1) { skippedSessions.push({ name: tplSessions[0].name, reason: "only_one" }); tplSessions.length = 0; }
+  const sessionsWidened = [];
+  if (tplSessions.length >= 2) {
+    for (const [eid, slotIds] of taskSessionsMap(db, src.id)) {
+      const tid = tplIdOf.get(eid);
+      if (!tid) continue;
+      const idx = [...new Set(slotIds.map(x => keptKey.get(x)).filter(x => x !== undefined))];
+      if (!idx.length) { sessionsWidened.push({ task_id: tid, title: (db.prepare("SELECT title FROM tasks WHERE id=?").get(eid) || {}).title || null }); continue; }
+      for (const i of idx) tplSessions[i].task_ids.push(tid);
+    }
+  }
+  const ssv = _bpValidateTemplateSessions(tplSessions, kind, keep);
+  if (ssv.error) return res.status(409).json({ error: `This event's sessions cannot be saved as a template: ${ssv.error}`, code: "template_source_invalid" });
   { const clash = _tplNameClash(_v.values.name); if (clash) return res.status(409).json(clash); }
   // What the template does differently from its source, as a clone names it: a
   // source creating accounts with its own key gives a template with accounts off.
   const forced = _bpOwnKeyTurnsAccountsOff(src) ? ["cxone_disabled"] : [];
+  if (sessionsWidened.length) forced.push("task_sessions");
   const id = uuid();
   const at = now().toISOString();
-  db.prepare("INSERT INTO event_templates (id, name, description, event_kind, settings, task_ids, created_by_id, created_at, updated_at, is_builtin) VALUES (?,?,?,?,?,?,?,?,?,0)")
-    .run(id, _v.values.name, _v.values.description || "", kind, JSON.stringify(sv.values), JSON.stringify(keep), actorId(req), at, at);
+  db.prepare("INSERT INTO event_templates (id, name, description, event_kind, settings, task_ids, sessions, created_by_id, created_at, updated_at, is_builtin) VALUES (?,?,?,?,?,?,?,?,?,?,0)")
+    .run(id, _v.values.name, _v.values.description || "", kind, JSON.stringify(sv.values), JSON.stringify(keep), JSON.stringify(ssv.values), actorId(req), at, at);
   recordOrphanedAuditEvent("event_template", id, "created", getAdminIdentity(req), {
     name: _v.values.name, event_kind: kind, from_competition_id: src.id, from_competition_name: src.name,
     task_count: keep.length, challenges_left_out: left.length,
+    session_count: ssv.values.length,
+    ...(skippedSessions.length ? { skipped_sessions: skippedSessions } : {}),
     ...(forced.length ? { forced_settings: forced } : {}), ...reqContext(req),
   });
   const row = db.prepare("SELECT * FROM event_templates WHERE id=?").get(id);
-  res.json({ ok: true, template: _templateWire(req, row), skipped_challenges: left, forced_settings: forced });
+  res.json({ ok: true, template: _templateWire(req, row), skipped_challenges: left, forced_settings: forced,
+    sessions_kept: ssv.values.length, skipped_sessions: skippedSessions, task_sessions_widened: sessionsWidened });
 });
 
 // ── Templates: list / read ───────────────────────────────────────────────────
@@ -4131,7 +4303,7 @@ app.post("/api/admin/event-templates", requireAdmin, requireGlobalAdmin, destruc
   const unknown = _bpUnknownField(req.body, _TEMPLATE_CREATE_KEYS);
   if (unknown !== null) {
     const f = String(unknown).slice(0, 60);
-    return res.status(400).json({ error: `A template takes a name, a description, an event type, settings and task_ids; “${f}” is not one of them.`, code: "unknown_field", field: f });
+    return res.status(400).json({ error: `A template takes a name, a description, an event type, settings, task_ids and sessions; “${f}” is not one of them.`, code: "unknown_field", field: f });
   }
   const _v = validateBody(req.body, _TEMPLATE_BODY_SCHEMA);
   if (_v.error) return res.status(400).json({ error: _v.error });
@@ -4140,13 +4312,16 @@ app.post("/api/admin/event-templates", requireAdmin, requireGlobalAdmin, destruc
   if (sv.error) return res.status(400).json({ error: sv.error, code: sv.code, ...(sv.setting ? { setting: sv.setting } : {}) });
   const tv = _bpValidateTemplateTasks(req, body.task_ids, _v.values.event_kind, sv.values);
   if (tv.error) return res.status(tv.status || 400).json({ error: tv.error, code: tv.code, ...(tv.task_id ? { task_id: tv.task_id } : {}) });
+  const ssv = _bpValidateTemplateSessions(body.sessions, _v.values.event_kind, tv.ids);
+  if (ssv.error) return res.status(400).json({ error: ssv.error, code: ssv.code, ...(ssv.field ? { field: ssv.field } : {}), ...(ssv.task_id ? { task_id: ssv.task_id } : {}) });
   { const clash = _tplNameClash(_v.values.name); if (clash) return res.status(409).json(clash); }
   const id = uuid();
   const at = now().toISOString();
-  db.prepare("INSERT INTO event_templates (id, name, description, event_kind, settings, task_ids, created_by_id, created_at, updated_at, is_builtin) VALUES (?,?,?,?,?,?,?,?,?,0)")
-    .run(id, _v.values.name, _v.values.description || "", _v.values.event_kind, JSON.stringify(sv.values), JSON.stringify(tv.ids), actorId(req), at, at);
+  db.prepare("INSERT INTO event_templates (id, name, description, event_kind, settings, task_ids, sessions, created_by_id, created_at, updated_at, is_builtin) VALUES (?,?,?,?,?,?,?,?,?,?,0)")
+    .run(id, _v.values.name, _v.values.description || "", _v.values.event_kind, JSON.stringify(sv.values), JSON.stringify(tv.ids), JSON.stringify(ssv.values), actorId(req), at, at);
   recordOrphanedAuditEvent("event_template", id, "created", getAdminIdentity(req), {
-    name: _v.values.name, event_kind: _v.values.event_kind, settings: sv.values, task_count: tv.ids.length, ...reqContext(req),
+    name: _v.values.name, event_kind: _v.values.event_kind, settings: sv.values, task_count: tv.ids.length,
+    session_count: ssv.values.length, ...reqContext(req),
   });
   res.json({ ok: true, template: _templateWire(req, db.prepare("SELECT * FROM event_templates WHERE id=?").get(id)) });
 });
@@ -4157,7 +4332,7 @@ app.put("/api/admin/event-templates/:id", requireAdmin, requireGlobalAdmin, dest
   const unknown = _bpUnknownField(req.body, _TEMPLATE_BODY_KEYS);
   if (unknown !== null) {
     const f = String(unknown).slice(0, 60);
-    return res.status(400).json({ error: `A template takes a name, a description, an event type, settings and task_ids; “${f}” is not one of them.`, code: "unknown_field", field: f });
+    return res.status(400).json({ error: `A template takes a name, a description, an event type, settings, task_ids and sessions; “${f}” is not one of them.`, code: "unknown_field", field: f });
   }
   const _v = validateBody(req.body, allOptional(_TEMPLATE_BODY_SCHEMA));
   if (_v.error) return res.status(400).json({ error: _v.error });
@@ -4174,20 +4349,30 @@ app.put("/api/admin/event-templates/:id", requireAdmin, requireGlobalAdmin, dest
   if (sv.error) return res.status(400).json({ error: sv.error, code: sv.code, ...(sv.setting ? { setting: sv.setting } : {}) });
   const tv = _bpValidateTemplateTasks(req, tasksIn, kind, sv.values);
   if (tv.error) return res.status(tv.status || 400).json({ error: tv.error, code: tv.code, ...(tv.task_id ? { task_id: tv.task_id } : {}) });
+  // Sessions sent are judged as sent. Sessions NOT sent are the stored ones,
+  // each keeping only the questions the template still holds (a question
+  // removed from the list leaves its sessions with it); they are still judged
+  // against the prospective kind, so a kind change to one without sessions is
+  // refused until the sessions are removed (`template_sessions_forbidden`).
+  const kept = new Set(tv.ids);
+  const sessionsIn = body.sessions !== undefined ? body.sessions
+    : _bpStoredSessions(row).map(x => ({ ...x, task_ids: x.task_ids.filter(t => kept.has(t)) }));
+  const ssv = _bpValidateTemplateSessions(sessionsIn, kind, tv.ids);
+  if (ssv.error) return res.status(400).json({ error: ssv.error, code: ssv.code, ...(ssv.field ? { field: ssv.field } : {}), ...(ssv.task_id ? { task_id: ssv.task_id } : {}) });
   const name = _v.values.name || row.name;
   { const clash = _tplNameClash(name, row.id); if (clash) return res.status(409).json(clash); }
   const at = now().toISOString();
   // The compare-and-swap is the UPDATE's own WHERE, so two saves of one stale
   // copy cannot both land.
   const r = db.prepare(
-    "UPDATE event_templates SET name=?, description=?, event_kind=?, settings=?, task_ids=?, updated_at=? WHERE id=? AND deleted_at IS NULL" +
+    "UPDATE event_templates SET name=?, description=?, event_kind=?, settings=?, task_ids=?, sessions=?, updated_at=? WHERE id=? AND deleted_at IS NULL" +
     (body.expectedUpdatedAt !== undefined ? " AND updated_at IS ?" : "")
   ).run(name, _v.values.description !== undefined ? _v.values.description : row.description, kind,
-    JSON.stringify(sv.values), JSON.stringify(tv.ids), at, row.id, ...(body.expectedUpdatedAt !== undefined ? [body.expectedUpdatedAt] : []));
+    JSON.stringify(sv.values), JSON.stringify(tv.ids), JSON.stringify(ssv.values), at, row.id, ...(body.expectedUpdatedAt !== undefined ? [body.expectedUpdatedAt] : []));
   if (r.changes === 0) return res.status(409).json({ error: "This template was changed by someone else. Reload it and try again.", code: "stale" });
   recordOrphanedAuditEvent("event_template", row.id, "edited", getAdminIdentity(req), {
     name, event_kind: kind, ...(kind !== row.event_kind ? { event_kind_from: row.event_kind } : {}),
-    settings: sv.values, task_count: tv.ids.length, ...reqContext(req),
+    settings: sv.values, task_count: tv.ids.length, session_count: ssv.values.length, ...reqContext(req),
   });
   res.json({ ok: true, template: _templateWire(req, db.prepare("SELECT * FROM event_templates WHERE id=?").get(row.id)) });
 });
@@ -4246,7 +4431,7 @@ app.post("/api/admin/event-templates/:id/reset", requireAdmin, requireGlobalAdmi
   const def = row.is_builtin ? builtinTemplate(row.builtin_key) : null;
   if (!def) return res.status(409).json({ error: "Only a built-in template can be reset to its default.", code: "template_not_builtin" });
   { const clash = _tplNameClash(def.name, row.id); if (clash) return res.status(409).json({ ...clash, error: `Another template is called “${def.name}”. Rename it first, then reset this one.` }); }
-  db.prepare("UPDATE event_templates SET name=?, description=?, event_kind=?, settings=?, task_ids='[]', updated_at=? WHERE id=?")
+  db.prepare("UPDATE event_templates SET name=?, description=?, event_kind=?, settings=?, task_ids='[]', sessions='[]', updated_at=? WHERE id=?")
     .run(def.name, def.description, def.kind, JSON.stringify(def.settings), now().toISOString(), row.id);
   recordOrphanedAuditEvent("event_template", row.id, "reset", getAdminIdentity(req), { name: def.name, builtin_key: def.key, name_from: row.name, ...reqContext(req) });
   res.json({ ok: true, template: _templateWire(req, _liveTemplate(row.id)) });
@@ -4280,18 +4465,26 @@ app.post("/api/admin/event-templates/:id/spawn", requireAdmin, destructiveAdminL
   // moved since it was saved.
   const sv = _bpValidateTemplateSettings(_bpStoredSettings(row), row.event_kind);
   if (sv.error) return res.status(409).json({ error: `This template's settings are no longer valid: ${sv.error} Ask an administrator to edit the template.`, code: "template_invalid" });
-  const ids = _bpParse(row.task_ids, []);
+  const ids0 = _bpParse(row.task_ids, []);
+  const ids = Array.isArray(ids0) ? ids0.filter(x => typeof x === "string") : [];
+  // The sessions are re-judged too, against the template's own list (a question
+  // since deleted is still on the list, and skipped below like any other).
+  const ssv = _bpValidateTemplateSessions(_bpStoredSessions(row), row.event_kind, ids);
+  if (ssv.error) return res.status(409).json({ error: `This template's sessions are no longer valid: ${ssv.error} Ask an administrator to edit the template.`, code: "template_invalid" });
+  const tplSlots = _bpTemplateSlots(ssv.values);
   const out = _materialiseEvent(req, {
     name: _v.values.name,
     startDate: _v.values.start_time ? new Date(_v.values.start_time) : _bpDefaultStart(),
     kind: row.event_kind, settings: sv.values, mode: "refuse", autoEnd: undefined,
-    tags: sv.values.tags || [], taskIds: Array.isArray(ids) ? ids : [], slots: [], latePinOffsetMs: null,
+    tags: sv.values.tags || [], taskIds: ids, slots: tplSlots.slots, latePinOffsetMs: null,
     cxoneGroupName: null, forcedIn: [], addQualifying: _addQRaw === true,
+    taskSessionChoices: tplSlots.choices, taskSessionsSource: { template_id: row.id },
     provenance: { via: "template", details: { template_id: row.id, template_name: row.name, organiser_granted: isEventAdmin(req) } },
   });
   if (out.status === 200) {
     recordOrphanedAuditEvent("event_template", row.id, "spawned", getAdminIdentity(req), {
-      competition_id: out.body.competition.id, competition_name: _v.values.name, ...reqContext(req),
+      competition_id: out.body.competition.id, competition_name: _v.values.name,
+      sessions_copied: out.body.sessions_copied, ...reqContext(req),
     });
   }
   res.status(out.status).json(out.body);

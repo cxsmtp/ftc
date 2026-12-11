@@ -78,11 +78,16 @@ const ROOT = path.join(__dirname, "..");
 // gzip 377499 -> 379325 and brotli 330759 -> 332271 (the Issued list's bulk
 // certificate re-send, owner decision 10 Dec 2026: measured +1826 B gzip and
 // +1512 B brotli over its base, the row boxes, selection bar, "Re-send to
-// everyone not yet emailed", its confirmation, summary toast and help tip).
+// everyone not yet emailed", its confirmation, summary toast and help tip); then
+// gzip 379325 -> 382240 and brotli 332271 -> 334950 (templates that keep
+// sessions, owner decision 10 Dec 2026: measured +2843 B gzip and +2615 B
+// brotli over its base, the template editor's Sessions section and "Asked in"
+// boxes, the event form adopting a template's spawned sessions, the save and
+// clone messages; plus rounding).
 const AT_RULING = {
   stylesheet: { gzip: 57673, br: 53783 },
   page: { gzip: 35569, br: 33165 },
-  script: { gzip: 379325, br: 332271 },
+  script: { gzip: 382240, br: 334950 },
 };
 const BUDGET = Object.fromEntries(Object.entries(AT_RULING).map(([k, v]) =>
   [k, { gzip: Math.ceil(v.gzip * 1.05), br: Math.ceil(v.br * 1.05) }]));
