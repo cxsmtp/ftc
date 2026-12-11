@@ -6,6 +6,13 @@ differently and what visible breakage was fixed. A version that changed nothing
 you or a participant would notice is not listed, so the version in the header
 is sometimes newer than the top entry.
 
+## 9.4.1 — 11 December 2026
+
+### New and changed
+
+- **The podium shows places.** For participants: the leaderboard's top three now read 1st, 2nd and 3rd place on the podium instead of their scores.
+- **Certificates show the level only.** For participants: the leaderboard's certificate card names the place or Participant, with no points or percentage, before and after it is collected.
+
 ## 9.4.0 — 11 December 2026
 
 ### New and changed

@@ -408,7 +408,7 @@ test.describe("1e. leaderboard medals, the podium and the metal fills", () => {
       }
       body.innerHTML = rows.join("");
       // The podium, as the board draws it, into its own row.
-      document.getElementById("podium-row").innerHTML = [2, 1, 3].map((r) => `<div class="podium-slot ps${r}"><div class="podium-num m${r}">${window.medalTinted(r)}</div><div class="podium-block p${r}" aria-hidden="true"><span class="podium-roman">I</span></div></div>`).join("");
+      document.getElementById("podium-row").innerHTML = [2, 1, 3].map((r) => `<div class="podium-slot ps${r}"><div class="podium-num m${r}">${window.medalTinted(r)}</div><div class="podium-block p${r}" aria-hidden="true"><span class="podium-place">1st</span><span class="podium-word">place</span></div></div>`).join("");
       // The metal fills: the certificate tier chips and the Rankings top-three discs.
       const box = document.createElement("div"); box.id = "cts-metal"; box.className = "card";
       box.innerHTML = ["gold", "silver", "bronze"].map((m) => `<span class="ic-tier ic-tier-${m}">${m}</span><span class="rk-cert-medal rk-cert-${m}">1</span>`).join("");

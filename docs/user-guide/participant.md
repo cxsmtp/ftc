@@ -762,7 +762,8 @@ Click **Leaderboard** for live rankings.
 
 Ranking is by **score** (highest first), then by **finish time** (faster
 first) among ties. Your time is measured from **when your clock started** —
-see *When your clock starts* below. The top three stand on a **podium**, and the table below
+see *When your clock starts* below. The top three stand on a **podium**, which shows each
+place (*1st place*, *2nd place*, *3rd place*) rather than a score, and the table below
 starts at rank 4. Your own row is highlighted (while you are not on the board
 yet, a line below it says why: on an event that starts your clock at your first
 challenge you join the board when you open one, and staff who are not competing
@@ -809,9 +810,7 @@ overall board ranks by **percentages**, it ranks everyone by the share of their
 own session's points they earned, and shows the points under it; time still
 breaks a tie. A top-three place on either board earns a certificate that names
 the board, so with both you can earn two; a place on an overall board ranked by
-percentages prints your percentage rather than your points. Before you collect
-it, the certificate card on such a board shows only the place you would get
-(for example *1st Place — Overall*), with no score.
+percentages prints your percentage rather than your points.
 
 ---
 
@@ -1110,10 +1109,12 @@ competition's or booth event's notice points you to its **Leaderboard** instead.
 
 For a competition or a booth event, open the **Leaderboard** for the finished
 event: if you're eligible, a **Your certificate** card appears with a small
-rendition of it, your rank and points, and **Get my certificate**. Once you hold
+rendition of it showing your level only, the place you would get (for example
+*1st Place*, or *1st Place — Overall* on an overall board) or *Participant*, never a
+score, with your rank and time, and **Get my certificate**. Once you hold
 it, the card's gold button becomes **Download certificate** (the PDF), with
 **Share on LinkedIn** and **Image (PNG)** beside it, your certificate's code and
-the day it was emailed to you. If the organisers have revoked your certificate,
+the day it was emailed to you; the rendition still shows only its level and date. If the organisers have revoked your certificate,
 the card says so and offers nothing to download or share. A Program has no
 leaderboard, so its certificate
 is offered at the top of the **Challenges** page instead — **Your certificate is

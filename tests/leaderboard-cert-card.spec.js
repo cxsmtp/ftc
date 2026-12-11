@@ -196,7 +196,9 @@ test("the certificate card: get, then download with the image, the code and the 
   expect(text, "the card still says what the participant did").toMatch(/You placed/);
   expect(text, "no sharing line over a revoked certificate").not.toMatch(/LinkedIn|download/i);
   // The board's own facts still stand beside it.
-  await expect(card(page).locator(".lb-cert-kpis")).toContainText("250");
+  // Just the level (owner decision, 11 Dec 2026): Rank and Time, no Points.
+  await expect(card(page).locator(".lb-cert-kpis")).toContainText("Rank");
+  await expect(card(page).locator(".lb-cert-kpis")).not.toContainText(/Points|250/);
 });
 
 // The card's rendition of the certificate names the holder as the certificate
@@ -444,15 +446,16 @@ test("sweep #289: switching to another event's board, the last event's certifica
 // The Time figure's cases: the shortest words, a long clock, a year-long clock,
 // and that clock beside a four-digit rank and score (the narrowest it can be).
 // `wraps` names the widths where it is too long for its column and wraps between
-// its parts — a 360 px phone, and the narrow side column the card takes beside
-// the board on a desktop; everywhere else it is one line.
+// its parts. Since the card dropped its Points tile (owner decision, 11 Dec
+// 2026: "just level"), Rank and Time share the row and even the year-long clock
+// fits its column on one line at every width measured; the arm still holds that
+// no number is ever parted from its unit.
 const KPI_CASES = [
   { ms: 400, words: "under 1 s", wraps: [] },
   { ms: 37_353_000, words: "10 h 22 m 33 s", wraps: [] },
-  { ms: 31_535_999_000, words: "8759 h 59 m 59 s", wraps: [1280, 360] },
-  // Beside a four-digit rank and score the year-long clock is a fraction of a
-  // pixel too wide for a 390 px phone's column too, so it wraps there as well.
-  { ms: 31_535_999_000, words: "8759 h 59 m 59 s", rank: 2999, score: 1950, wraps: [1280, 390, 360] },
+  { ms: 31_535_999_000, words: "8759 h 59 m 59 s", wraps: [] },
+  // Beside a four-digit rank, the narrowest its column can be.
+  { ms: 31_535_999_000, words: "8759 h 59 m 59 s", rank: 2999, score: 1950, wraps: [] },
 ];
 for (const width of [1280, 390, 360]) {
   test(`the card's Time figure fits its column at ${width} px: one line where it fits, else wrapped between its parts`, async ({ page }) => {

@@ -1541,7 +1541,6 @@ html[data-theme="light"] .lb-live-pill{background:var(--green-pill);color:var(--
   align-items:center;justify-content:flex-end;padding-bottom:10px}
 .podium-num{font-size:var(--fs-22);font-weight:var(--fw-semibold);display:flex;align-items:center;justify-content:center}
 .podium-name{font-size:var(--fs-13);font-weight:var(--fw-semibold);text-align:center}
-.podium-pts{font-size:var(--fs-12);color:var(--accent2);font-variant-numeric:tabular-nums}
 /* Rank medal (inline SVG). currentColor carries the tint: the look's metal
    inks (4.5:1 on the card, 3:1 or more on your highlighted row, both measured
    by the generator), so a row's medal reads by day and at night. The podium
@@ -2666,7 +2665,6 @@ html[data-theme="light"] .login-error,html[data-theme="light"] #profile-overlay 
   .podium{gap:8px;margin-bottom:20px;min-height:140px}
   .podium-name{font-size:var(--fs-12);max-width:72px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .podium-num{font-size:var(--fs-18)}
-  .podium-pts{font-size:var(--fs-12)}
   .lb-table th,.lb-table td{padding:8px 6px;font-size:var(--fs-13)}
   #leaderboard-page .card{position:relative;overflow-x:auto;-webkit-overflow-scrolling:touch}
   #leaderboard-page h2{font-size:var(--fs-18);margin-bottom:16px}
@@ -2693,7 +2691,6 @@ html[data-theme="light"] .login-error,html[data-theme="light"] #profile-overlay 
   .podium{gap:4px;min-height:120px}
   .podium-name{font-size:var(--fs-12);max-width:60px}
   .podium-num{font-size:var(--fs-16)}
-  .podium-pts{font-size:var(--fs-12)}
 }
 /* Short landscape screens */
 /* v7.23.3 (Wave 4 #22) — the row-action menu is the ONLY path to every
@@ -3236,7 +3233,7 @@ html[data-theme="light"] .rich-body pre code .hljs-deletion,html[data-theme="lig
 .lb-board-caption{margin:0 0 12px;font-size:var(--fs-14);color:var(--text-2)}
 .lb-board-caption[hidden]{display:none}
 .lb-pct{font-variant-numeric:tabular-nums}
-.lb-pts-sub,.podium-pts-sub{color:var(--muted);font-size:var(--fs-13)}
+.lb-pts-sub{color:var(--muted);font-size:var(--fs-13)}
 .group-board-icon{display:inline-flex;align-items:center;color:var(--accent2)}
 .group-board-icon svg{width:16px;height:16px}
 .group-board-meta{font-size:var(--fs-12);color:var(--muted);white-space:nowrap}
@@ -4827,17 +4824,20 @@ body.mcf #qa-playbar{display:none!important}
 .podium-who{display:flex;align-items:center;justify-content:center;gap:8px;max-width:100%;margin-top:16px;min-width:0}
 .podium-who .avatar,.podium-who img{flex:none}
 .podium-name{font-size:var(--fs-15);font-weight:var(--fw-semibold);color:var(--text);min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.podium-pts{font-size:var(--fs-13);color:var(--muted)}
-.podium-pts .bignum{font-size:var(--fs-28);color:var(--text)}
-.ps1 .podium-pts .bignum{font-size:var(--fs-36)}
 .podium-sub{font-size:var(--fs-13);color:var(--muted);min-height:1.2em}
 #podium-row .podium-block{align-self:stretch;justify-self:stretch;width:auto;margin:10px -12px 0;padding:0;display:grid;place-items:center;place-content:center;border:0;border-top:1px solid var(--border);
   border-radius:0;background:var(--surface-2)}
 #podium-row .podium-block.p1{height:110px;background:var(--surface-2);border:0;border-top:1px solid var(--gold-deco)}
 #podium-row .podium-block.p2{height:78px;background:var(--surface-2);border:0;border-top:1px solid var(--border)}
 #podium-row .podium-block.p3{height:58px;background:var(--surface-2);border:0;border-top:1px solid var(--border)}
-.podium-roman{font-family:var(--font-display);font-variation-settings:var(--display-opsz);font-weight:var(--display-wght);font-size:var(--fs-36);line-height:1;color:var(--muted)}
-#podium-row .podium-block.p1 .podium-roman{color:var(--gold)}
+/* The plinth names the level, the place, over a "PLACE" eyebrow (owner
+   decision, 11 Dec 2026: the podium shows the level, never a score), in
+   --text / --text-2 so it reads at AA in every look. */
+#podium-row .podium-block{gap:4px}
+.podium-place{font-family:var(--font-display);font-variation-settings:var(--display-opsz);font-weight:var(--display-wght);font-size:var(--fs-28);line-height:1;color:var(--text)}
+#podium-row .podium-block.p1 .podium-place{font-size:var(--fs-36)}
+#podium-row .podium-block.p3 .podium-place{font-size:var(--fs-22)}
+.podium-word{font-size:var(--fs-12);line-height:1.2;font-weight:var(--fw-semibold);letter-spacing:.14em;text-transform:uppercase;color:var(--text-2)}
 
 /* The list: a calm board, hairlines between rows, figures in the display face. */
 #leaderboard-page .lb-main>.card{padding:6px 0;border-radius:var(--r-l);overflow:visible}
@@ -4917,13 +4917,12 @@ body.mcf #qa-playbar{display:none!important}
   .podium-who{margin-top:12px}
   .podium-who .avatar,.podium-who img,.podium-who>span:not(.podium-name){display:none}
   .podium-name{font-size:var(--fs-13)}
-  .podium-pts{font-size:var(--fs-12)}
-  .podium-pts .bignum{font-size:var(--fs-18)}
-  .ps1 .podium-pts .bignum{font-size:var(--fs-22)}
   .podium-sub{display:none}
-  #podium-row .podium-block{margin:8px -6px 0}
-  #podium-row .podium-block.p1{height:64px}#podium-row .podium-block.p2{height:44px}#podium-row .podium-block.p3{height:32px}
-  .podium-roman{font-size:var(--fs-22)}
+  #podium-row .podium-block{margin:8px -6px 0;gap:2px}
+  #podium-row .podium-block.p1{height:76px}#podium-row .podium-block.p2{height:58px}#podium-row .podium-block.p3{height:44px}
+  .podium-place,#podium-row .podium-block.p3 .podium-place{font-size:var(--fs-18)}
+  #podium-row .podium-block.p1 .podium-place{font-size:var(--fs-22)}
+  .podium-word{letter-spacing:.08em}
   #leaderboard-page .lb-table th,#leaderboard-page .lb-table td{padding:10px 10px}
   #leaderboard-page .lb-main>.card .lb-table th:nth-child(4),#leaderboard-page .lb-main>.card .lb-table td:nth-child(4),
   #leaderboard-page .lb-main>.card .lb-table th:nth-child(5),#leaderboard-page .lb-main>.card .lb-table td:nth-child(5){display:none}
