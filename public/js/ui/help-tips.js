@@ -46,14 +46,15 @@ export const HELP_TIPS = {
   "appearance.org": "The look every browser gets until its viewer picks one, outside events that set their own; Apply to everyone now also replaces earlier picks. Locked for participants, it beats their pick and an event's unlocked look, and only an event that locks its own look wins inside that event (Settings, Branding).",
   // New event page and the one create form
   "newevent.types": {
-    default: "Recommended setup opens the form filled in the way most events of that type run; Start blank opens it empty. Either way you add questions and invite people from the event's workspace after you create it.",
-    event_admin: "Recommended setup starts an event of that type set up the way most of them run: give it a name and a start. You add questions and invite people from the event's workspace afterwards.",
+    default: "Create opens the form set up the way most events of that type run: a start at 08:30, the qualifying questions and four suggested questions from the Question bank, each of which you can untick or swap. Start blank opens it empty. Invite people from the event's workspace after you create it.",
+    event_admin: "Create starts an event of that type set up the way most of them run: give it a name and a start (08:30 unless you change it). You add questions and invite people from the event's workspace afterwards.",
   },
   "templates.sessions": "A Competition can run in sessions, such as a morning and an evening sitting. Each event made from this template gets these sessions at its own start, the first opening with the event. A question is asked in every session unless you untick sessions beside it under Questions.",
   "templates.deleted": "Deleted templates wait here so one press of Restore brings them back. After the restore window they are removed for good.",
   "event.kind": "The type decides how the event runs: a short walk-up stand, a timed ranked contest, or a self-paced program to a deadline. The sentence under the choice describes the selected type. The form shows only the settings that type can use, and you can change the type until the event starts.",
   "event.name": "What participants and organisers see in lists, emails and on certificates. Each event needs its own name. It cannot be changed after the event ends.",
   "event.schedule": "When the event opens and when it closes. Times are entered in the timezone you choose, and every participant sees them in their own.",
+  "event.questions": "What participants answer. The qualifying questions tell the event team who to follow up; the suggested questions come from the Question bank, one per topic from easy to hard. Both can be changed in the event's Questions section afterwards.",
   "event.timezone": "The zone the start (and any deadline) is typed in. It is not stored: the event keeps the exact moment, and each viewer sees it in their own zone.",
   "event.sessions": "One session: everyone plays in the same window. Several sessions: the same event runs more than once (for example a morning and an afternoon group), and each participant picks one.",
   "event.duration": "How long the event runs from its start. The end time is shown below. You can extend it later; shortening a running event ends it sooner for everyone.",

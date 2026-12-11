@@ -850,6 +850,8 @@ function boot() {
   registerAction('new-event-start',            (e, el) => openCompetitionForm(null, { kind: el.dataset.kind }));
   registerChange('comp-kind-select',           (e, el) => compKindSelect(el));
   registerAction('comp-kind-change',           (e, el) => _ns9.compKindChangeToggle(el));   // the form's "Change type"
+  registerAction('comp-suggest-swap',          (e, el) => _ns9.compSuggestSwap(el));   // the create form's suggested questions
+  registerAction('comp-suggest-retry',         () => _ns9.loadCompSuggestions());
 
   registerAction('open-invite-dialog',         () => openInviteDialog());
 

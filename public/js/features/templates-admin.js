@@ -24,7 +24,7 @@
 import { S } from "../core/state.js";
 import { csrfHeaders, fetchJsonObject } from "../core/api.js";
 import { setSafeHtml } from "../core/trusted-types.js";
-import { esc, fmtDt, eventKindLabel, eventKindPhraseClient, policyOrDefault, DEFAULT_REGISTRATION_FIELDS } from "../ui/format.js";
+import { esc, fmtDt, eventKindLabel, eventKindPhraseClient, policyOrDefault, DEFAULT_REGISTRATION_FIELDS, nextDefaultStart } from "../ui/format.js";
 import { overlayDismiss } from "../ui/modal.js";
 import { fetchJsonList } from "../core/api.js";
 import { ICO } from "../ui/icons.js";
@@ -72,10 +72,12 @@ function _builtinFor(kind) {
 // ONE CARD PER EVENT TYPE. The card itself is no button (its bullet list is
 // no button content, and it holds two starts): its controls are the buttons
 // in its foot, each named from the words it shows first.
-//   • Recommended setup — the kind's built-in, offered to a role that may read
-//     templates and start from one (`templates.view`, `events.clone`); shown
-//     disabled while the list is read, so the card does not move when it lands.
-//   • Start blank — a role holding `events.create` (the built-in event admin
+//   • Create — the kind's recommended setup (its built-in), offered to a role
+//     that may read templates and start from one (`templates.view`,
+//     `events.clone`); shown disabled while the list is read, so the card does
+//     not move when it lands. The card's one primary action (template cleanup,
+//     owner's brief, 11 Dec 2026), described by the setup's own line.
+//   • Start blank — a quiet text button, for a role holding `events.create` (the built-in event admin
 //     lacks it: spawning a template or cloning an event is how their tier makes
 //     one).
 // A role that may manage templates gets the built-in's own doors in the card's
@@ -94,22 +96,24 @@ function _kindCards() {
     if (!canBlank && !rec && !waiting) return '';
     const kindName = eventKindPhraseClient(k.value) || k.label;   // "a Booth Event": the table's article
     const recBtn = rec
-      ? `<button type="button" class="btn sm tpl-kind-rec" data-action="tpl-pick" data-tpl-id="${esc(rec.id)}" aria-label="Recommended setup — start ${esc(kindName)} from ${esc(rec.name)}"${_picked && _picked.id === rec.id ? ' aria-current="true"' : ''}>Recommended setup</button>`
-      : waiting ? '<button type="button" class="btn sm tpl-kind-rec" disabled aria-label="Recommended setup — loading">Recommended setup</button>' : '';
+      ? `<button type="button" class="btn sm tpl-kind-rec" data-action="tpl-pick" data-tpl-id="${esc(rec.id)}" aria-label="Create ${esc(kindName)} — set up the way most run: ${esc(rec.name)}"${_picked && _picked.id === rec.id ? ' aria-current="true"' : ''}>Create</button>`
+      : waiting ? '<button type="button" class="btn sm tpl-kind-rec" disabled aria-label="Create — loading">Create</button>' : '';
     const blankBtn = canBlank
-      ? `<button type="button" class="btn sm secondary tpl-kind-blank" data-action="new-event-start" data-kind="${esc(k.value)}" aria-label="Start blank — an empty ${esc(k.label)} with nothing set up">Start blank</button>`
+      ? `<button type="button" class="link-btn tpl-kind-blank" data-action="new-event-start" data-kind="${esc(k.value)}" aria-label="Start blank — an empty ${esc(k.label)} with nothing set up">Start blank</button>`
       : '';
     const more = rec && manage ? `<button type="button" class="kebab-btn kebab-always tpl-kind-more" data-action="kebab-toggle" aria-label="More actions for the ${esc(k.label)} recommended setup">⋮</button><div class="kebab-menu">
         <button data-action="tpl-edit" data-tpl-id="${esc(rec.id)}">${ICO.edit} Edit recommended setup</button>
         <button data-action="tpl-duplicate" data-tpl-id="${esc(rec.id)}">${ICO.copy} Duplicate as a template</button>
         <button data-action="tpl-reset" data-tpl-id="${esc(rec.id)}">${ICO.refresh} Reset to default</button>
       </div>` : '';
-    const about = rec ? `<p class="tpl-kind-rec-about"><b>${esc(rec.name)}</b>${rec.description ? ` · ${esc(rec.description)}` : ''}</p>` : '';
+    // One description, never two: the recommended setup's own line where there
+    // is one (it says what Create makes), else the type's bullets.
+    const about = rec && rec.description ? `<p class="tpl-kind-rec-about">${esc(rec.description)}</p>` : _kindBullets(k);
     return `<div class="tpl-kind${_picked && rec && _picked.id === rec.id ? ' active' : ''}" data-kind="${esc(k.value)}">
       <span class="tpl-kind-art">${KIND_ART[k.value] || ''}</span>
       <div class="tpl-kind-body">
         <div class="tpl-kind-head"><h4 class="tpl-kind-title">${esc(k.label)}</h4>${more}</div>
-        ${k.isDefault ? '<span class="tpl-kind-default">Most common</span>' : ''}${_kindBullets(k)}
+        ${k.isDefault ? '<span class="tpl-kind-default">Most common</span>' : ''}
         ${about}
         <div class="tpl-kind-actions">${recBtn}${blankBtn}</div>
       </div>
@@ -323,10 +327,8 @@ export async function pickTemplate(id) {
   _renderList();
   const panel = document.getElementById('tpl-spin');
   if (!panel) return;
-  const start = new Date(Date.now() + 24 * 3600e3); start.setMinutes(0, 0, 0);
-  const p = (n) => String(n).padStart(2, '0');
-  const date = `${start.getFullYear()}-${p(start.getMonth() + 1)}-${p(start.getDate())}`;
-  const time = `${p(start.getHours())}:${p(start.getMinutes())}`;
+  // The next 08:30, as on the create form (template cleanup, 11 Dec 2026).
+  const { date, time } = nextDefaultStart();
   const settings = t.settings || {};
   // What the event WILL do: a setting the template leaves out takes the kind's
   // seed (`_tplSetting`), exactly as the spawn decides it.
@@ -337,11 +339,10 @@ export async function pickTemplate(id) {
     (settings.tags || []).length ? `Tags: ${(settings.tags || []).join(', ')}` : null,
   ].filter(Boolean);
   const off = _tplSetting(settings, t.event_kind, 'cxone_disabled') ? ['Checkmarx One accounts stay off'] : [];
-  // "Add the qualifying questions", seeded from the kind as on the create form
-  // (`defaults.add_qualifying`, on for a Booth Event). Not offered where staff
-  // compete: that event holds sealed challenges only, and the spawn refuses them.
-  const kindSeed = _kindSeed(t.event_kind, 'add_qualifying');
-  const qBox = settings.staff_compete ? '' : `<label class="checkbox-row tpl-spin-qualifying"><input type="checkbox" id="tpl-spin-qualifying"${kindSeed ? ' checked' : ''}/> Add the qualifying questions</label>`;
+  // "Add the qualifying questions", ticked as on the create form from a
+  // template (template cleanup, 11 Dec 2026). Not offered where staff compete:
+  // that event holds sealed challenges only, and the spawn refuses them.
+  const qBox = settings.staff_compete ? '' : `<label class="checkbox-row tpl-spin-qualifying"><input type="checkbox" id="tpl-spin-qualifying" checked/> Add the qualifying questions</label>`;
   const kindLabel = eventKindLabel(t.event_kind);
   setSafeHtml(panel, `<div class="tpl-spin-grip" aria-hidden="true"></div>
     <p class="eyebrow gold">Quick spin</p>
@@ -349,7 +350,7 @@ export async function pickTemplate(id) {
     <p class="tpl-spin-from">${esc([kindLabel, t.description || ''].filter(Boolean).join(' · '))}</p>
     <div class="tpl-rule" aria-hidden="true"><span></span></div>
     <form id="tpl-spin-form" novalidate>
-      <div class="form-group"><label for="tpl-spin-name">Event name</label><input id="tpl-spin-name" type="text" maxlength="120" required value="${esc(t.name)}"/></div>
+      <div class="form-group"><label for="tpl-spin-name">Event name</label><input id="tpl-spin-name" type="text" maxlength="120" required value="" placeholder="e.g. AppSec Day booth"/></div>
       <label class="checkbox-row tpl-spin-now"><input type="checkbox" id="tpl-spin-now"/> Opens now</label>
       <div class="tpl-spin-when">
         <div class="form-group"><label for="tpl-spin-date">Date</label><input id="tpl-spin-date" type="date" value="${esc(date)}"/></div>
@@ -358,7 +359,7 @@ export async function pickTemplate(id) {
       ${qBox}
       <ul class="tpl-spin-facts">${facts.map(f => `<li>${ICO.check}<span>${esc(f)}</span></li>`).join('')}${off.map(f => `<li class="off">${ICO.x}<span>${esc(f)}</span></li>`).join('')}</ul>
       <p class="ws-dialog-err" id="tpl-spin-err" role="alert"></p>
-      <p class="tpl-spin-foot">Opens in the event workspace, ready to share. Times are your local time.</p>
+      <p class="tpl-spin-foot">Opens in the event workspace, ready to share. Times are your local time; add more questions there from the Question bank.</p>
       <div class="modal-foot tpl-spin-actions"><button type="button" class="btn secondary tpl-spin-cancel" data-action="tpl-spin-close">Cancel</button><button type="submit" class="btn gold tpl-spin-go">${ICO.zap} Create event</button></div>
     </form>`);
   panel.hidden = false;

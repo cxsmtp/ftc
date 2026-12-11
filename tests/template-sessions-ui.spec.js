@@ -176,6 +176,9 @@ test.describe("Template editor: sessions", () => {
     expect(await rows.locator(".ts-name").evaluateAll(els => els.map(e => e.value))).toEqual(["Morning", "Midday", "Evening"]);
     const evName = uniq("TSU event");
     await form.locator("#comp-name").fill(evName);
+    // A template create ticks the qualifying questions; this test counts the
+    // template's own questions, so it leaves them out.
+    await form.locator("#comp-add-qualifying").uncheck();
     // Remove Evening (A+C's question keeps Morning), rename Midday.
     await rows.nth(2).locator('[data-action="session-form-row-remove"]').click();
     await expect(rows).toHaveCount(2);

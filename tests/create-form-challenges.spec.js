@@ -1,15 +1,19 @@
 "use strict";
 
-// THE CREATE FORM PICKS NO QUESTIONS (owner ruling, 27 Nov 2026: one door puts
-// bank questions into an event, the event's Questions section's + Add from bank),
-// the qualifying box on a template create, and the session row at phone width.
-//   • A blank create shows no Challenges section and no "Create and pick
-//     challenges"; the event is made with no question and no per-question
-//     assignment is sent (asserted by value). CONTROL: a library question that
-//     exists is simply not offered, and the event's one door is there afterwards.
+// THE CREATE FORM'S QUESTIONS: a blank create picks none (the event's Questions
+// section's + Add from bank is its door); a create from a template suggests
+// bank questions (tests/create-form-suggestions.spec.js) and ticks the
+// qualifying box (template cleanup, owner's brief, 11 Dec 2026); and the
+// session row at phone width.
+//   • A blank create shows no Challenges section, no suggestions and no "Create
+//     and pick challenges"; the event is made with no question and no
+//     per-question assignment is sent (asserted by value). CONTROL: a library
+//     question that exists is simply not offered, and the event's one door is
+//     there afterwards.
 //   • From a template, the template's own question comes with the spawn (never
-//     sent a second time), and "Add the qualifying questions" is offered and
-//     honoured through the spawn.
+//     sent a second time), and "Add the qualifying questions" comes ticked, in
+//     plain view, and is honoured through the spawn; suggestions left unticked
+//     send nothing.
 //   • A session row fits a 360 px phone.
 
 const { test, expect } = require("./isolated-test");
@@ -54,6 +58,7 @@ test.describe("Create form — no question picker; the event's one door", () => 
     await expect(form.locator("#comp-ch"), "no Challenges section").toHaveCount(0);
     await expect(form.locator('[data-action="comp-save-and-pick-tasks"]'), "no Create and pick challenges").toHaveCount(0);
     await expect(form, "the library question is not offered here").not.toContainText(lib.title);
+    await expect(form.locator("#comp-suggest"), "no suggestions on a blank create").toHaveCount(0);
     const evName = uniq("No picker");
     await form.locator("#comp-name").fill(evName);
 
@@ -98,12 +103,17 @@ test.describe("Create form — no question picker; the event's one door", () => 
     await form.locator("#comp-name").fill(evName);
     await form.locator("#comp-date").fill(new Date(Date.now() + 3 * 864e5).toISOString().slice(0, 10));
 
-    // Offered on a template create too (a Competition's seed is off).
-    await form.locator("#comp-advanced summary").click();
+    // In plain view (outside Advanced) and ticked on a template create, though
+    // a Competition's own seed is off.
     const q = form.locator("#comp-add-qualifying");
-    await expect(q, "the qualifying box is offered on a template create").toHaveCount(1);
-    await expect(q).not.toBeChecked();
-    await q.check();
+    await expect(q, "the qualifying box is offered on a template create, in plain view").toBeVisible();
+    await expect(q, "and ticked").toBeChecked();
+    await expect(form.locator("#comp-advanced #comp-add-qualifying"), "never under Advanced").toHaveCount(0);
+    // The suggestions this test does not want: untick every one (the library
+    // holds the template's question and others), so nothing is sent.
+    const sug = form.locator("#comp-suggest-list input[data-suggest-id]");
+    await expect(sug.first(), "PRECONDITION: the bank offers suggestions").toBeVisible({ timeout: 10000 });
+    for (const box of await sug.all()) await box.uncheck();
 
     let spawnReq = null;
     const posts = [];
@@ -118,7 +128,7 @@ test.describe("Create form — no question picker; the event's one door", () => 
     const ev = (await (await page.request.get("/api/admin/competitions")).json()).find((c) => c.name === evName);
     expect(ev, "the event exists").toBeTruthy();
     await expect.poll(async () => (await eventsOf(page, [inTpl.id]))[inTpl.id], { timeout: 10000 }).toContain(ev.id);
-    expect(posts, "the template's question is not assigned a second time, and nothing else is").toEqual([]);
+    expect(posts, "the template's question is not assigned a second time, and no unticked suggestion is").toEqual([]);
     const lib = await (await page.request.get("/api/admin/tasks")).json();
     const qual = lib.filter((t) => (t.tags || []).some((tg) => tg.startsWith("qualifying:")) && (t.competitions || []).some((c) => c.id === ev.id));
     expect(qual.length, "the four qualifying questions were made for the event").toBe(4);

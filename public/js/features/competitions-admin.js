@@ -5,20 +5,22 @@ import { wireTagDialog } from "../ui/tag-dialog.js";
 import { csrfHeaders, fetchJsonList, fetchTransientRetry, readBody } from "../core/api.js";
 import { setSafeHtml } from "../core/trusted-types.js";
 import { _buildTzInput, _isValidTz, wallClockToUtc, wallClockToUtcChecked, dstGapMessage, utcToWallClock} from "../data/country-tz.js";
-import { loadAdminTasks } from "./challenges-admin.js";
+import { loadAdminTasks, showAssignmentRefusalModal } from "./challenges-admin.js";
 import { computeCompStatus, compDisplayCategory, COMP_CATEGORY_LABEL, isLateEntryOpen } from "./competition-picker.js";
 import { loadAdminParticipants, resyncParticipantsWithFocus } from "./participants-admin.js";
 import { loadAdminRankingsTab } from "./rankings-admin.js";
 import { _sessionGetDurMinutes, _sessionGetStartUtc, sessionFormUpdateEnd } from "./sessions-admin.js";
 import { loadAdminSubmissions } from "./submissions-admin.js";
 import { paginationHtml, setListCount, renderLoadFailure, colspanFor, patchTableRows, setHtmlIfChanged } from "../ui/list-controls.js";
-import { esc, fmtDt, formatCountdown, formatDuration, _syncSortAria, DRY_RUN_TAG, eventKindChipHtml, eventKindLabel, eventCollectiveSingular, policyOrDefault, NO_FIXED_DEADLINE, eventEndText } from "../ui/format.js";
+import { esc, fmtDt, formatCountdown, formatDuration, _syncSortAria, DRY_RUN_TAG, eventKindChipHtml, eventKindLabel, eventCollectiveSingular, policyOrDefault, NO_FIXED_DEADLINE, eventEndText, nextDefaultStart } from "../ui/format.js";
 import { ICO } from "../ui/icons.js";
 import { applyColumnFilters, hasColumnFilters } from "../ui/table-columns.js"; // v8.17.0 — heading filters
 import { hideLoading, showLoading } from "../ui/loading.js";
 import { _countdownConfirm, overlayDismiss, showModal } from "../ui/modal.js";
 import { showToast } from "../ui/toast.js";
 import { syncWorkspaceChrome, wsFlushHeldRecord, openEventWorkspace, skippedSummary, refreshOverviewLive, top3Offered } from "./event-workspace.js";
+import { addTasksToCompetition } from "./task-assign.js"; // the one add-to-event path
+import { pickSuggested, swapSuggested } from "../ui/task-search.js";
 import { adminCan } from "../ui/nav.js"; // RBAC — the one permission predicate (read inside functions only)
 
 // The whole minutes from `atMs` that reach a kept end, rounded UP (as End Now
@@ -1209,6 +1211,78 @@ function _templateSeed(t){
   return {...s,tags:Array.isArray(s.tags)?s.tags:[]};
 }
 
+// ── THE CREATE FORM'S SUGGESTED QUESTIONS (template cleanup, 11 Dec 2026) ───
+//
+// From a recommended setup or a template the Questions section offers four bank
+// questions, one per topic from easy to hard (`pickSuggested`), each ticked and
+// with a Swap. The pool is the server's (`GET /api/admin/tasks/suggestions`:
+// fit for the event type, visible to this admin), so nothing offered is one the
+// assign refuses for its fit. The save adds the ticked ones after the event is
+// made (`_addSuggestedQuestions`), through the one add-to-event path.
+const SUGGESTED_COUNT=4;
+let _suggestSeq=0;
+const _DIFF_WORD={easy:'Easy',medium:'Medium',hard:'Hard'};
+function _renderCompSuggest(box){
+  const pool=box._pool||[], chosen=box._chosen||[];
+  if(!chosen.length){
+    setSafeHtml(box,`<p class="comp-suggest-note">The Question bank has no questions this type of event can hold yet. Add questions from the event's Questions section once it is created (+ Add from bank).</p>`);
+    return;
+  }
+  const spare=pool.length>chosen.length;
+  setSafeHtml(box,`<p class="comp-suggest-note">Suggested from the Question bank, one per topic from easy to hard. Untick any you do not want, or swap it for another.</p>
+    <ul class="comp-suggest-list" id="comp-suggest-list">${chosen.map((q,i)=>`<li class="comp-suggest-row">
+      <label class="checkbox-row comp-suggest-pick"><input type="checkbox" data-suggest-id="${esc(q.id)}" data-suggest-title="${esc(q.title)}" ${box._off&&box._off.has(q.id)?'':'checked'}/>
+        <span class="comp-suggest-title">${esc(q.title)}</span></label>
+      <span class="comp-suggest-meta"><span class="badge ${esc(q.difficulty)}">${esc(_DIFF_WORD[q.difficulty]||q.difficulty)}</span>${q.topic?`<span class="topic-chip" title="${esc(q.topic)}">${esc(q.topic)}</span>`:''}</span>
+      ${spare?`<button type="button" class="btn sm secondary comp-suggest-swap" data-action="comp-suggest-swap" data-index="${i}">Swap <span class="sr-only">${esc(q.title)} for another question</span></button>`:''}
+    </li>`).join('')}</ul>`);
+}
+export async function loadCompSuggestions(){
+  const box=document.getElementById('comp-suggest');
+  if(!box)return;
+  const seq=++_suggestSeq;
+  setSafeHtml(box,'<p class="comp-suggest-note">Finding questions in the Question bank…</p>');
+  let r=null,d=null;
+  try{r=await fetchTransientRetry(`/api/admin/tasks/suggestions?kind=${encodeURIComponent(box.dataset.kind||'')}`);d=r&&r.ok?await readBody(r):null;}catch(_){d=null;}
+  if(seq!==_suggestSeq||!box.isConnected)return;
+  if(!d||!Array.isArray(d.questions)){
+    setSafeHtml(box,`<p class="comp-suggest-note" role="alert">The Question bank could not be read, so no questions are suggested. Try again, or add questions once the event is created.</p><button type="button" class="btn sm secondary" data-action="comp-suggest-retry">Try again</button>`);
+    return;
+  }
+  box._pool=d.questions;
+  box._chosen=pickSuggested(d.questions,SUGGESTED_COUNT);
+  box._off=new Set();
+  _renderCompSuggest(box);
+}
+export function compSuggestSwap(el){
+  const box=document.getElementById('comp-suggest');
+  const i=Number(el&&el.dataset.index);
+  if(!box||!Array.isArray(box._chosen)||!(i>=0&&i<box._chosen.length))return;
+  // The ticks the admin set stay as they were; the new question comes in ticked.
+  box._off=new Set([...box.querySelectorAll('input[data-suggest-id]:not(:checked)')].map(x=>x.dataset.suggestId));
+  const next=swapSuggested(box._pool,box._chosen,i);
+  if(!next)return;
+  box._chosen=box._chosen.slice();box._chosen[i]=next;
+  _renderCompSuggest(box);
+  box.querySelector(`[data-action="comp-suggest-swap"][data-index="${i}"]`)?.focus();
+}
+// The ticked suggestions, read before the form closes.
+function _tickedSuggestions(){
+  return [...document.querySelectorAll('#comp-suggest-list input[data-suggest-id]:checked')]
+    .map(x=>({id:x.dataset.suggestId,title:x.dataset.suggestTitle||''}));
+}
+// Adds them to the new event; answers the toast's sentence and any refusals.
+async function _addSuggestedQuestions(compId,picked){
+  if(!compId||!picked.length)return null;
+  const titles=new Map(picked.map(q=>[q.id,q.title]));
+  const a=await addTasksToCompetition(compId,picked.map(q=>q.id),id=>titles.get(id)||id);
+  const bits=[];
+  const n=a.added;
+  if(n)bits.push(`Added ${n} question${n===1?'':'s'} from the Question bank.`);
+  if(a.failures.length)bits.push(`Not added: ${a.failures.join('; ')}.`);
+  return {text:bits.join(' '),refused:a.refused,failed:a.failures.length>0||a.refused.length>0};
+}
+
 export function openCompetitionForm(editId,opts){
   // A create with no kind chosen yet starts on the New event page, where the
   // admin picks a blank starter or a template; both come back here with a kind.
@@ -1369,8 +1443,13 @@ export function openCompetitionForm(editId,opts){
   const pad=n=>String(n).padStart(2,'0');
   const fmtDate=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
   const fmtTime=d=>`${pad(d.getHours())}:${pad(d.getMinutes())}`;
-  const s=comp?new Date(comp.start_time):new Date();
-  const nameVal=comp?comp.name:(carry&&carry.name)||(tpl?tpl.name:'');
+  // A create from a recommended setup or template opens at the next 08:30 (the
+  // owner's brief, 11 Dec 2026: a 7-hour day from 08:30), with no name: the
+  // template's name describes the setup, not the event. A blank create keeps
+  // "now" (an admin starting from nothing usually means to run it at once).
+  const _defStart=(!comp&&tpl)?nextDefaultStart():null;
+  const s=comp?new Date(comp.start_time):(_defStart?new Date(`${_defStart.date}T${_defStart.time}`):new Date());
+  const nameVal=comp?comp.name:((carry&&carry.name)||'');
   const _srcDur=(src&&Number.isInteger(src.duration_minutes)&&src.duration_minutes>0)?src.duration_minutes:180;
   // v8.3.10 — READ THE SERVER'S ANSWER, do not re-derive it. `start_time_locked`
   // is computed by the same `startTimeChangeLock` the PUT refuses with, so the
@@ -1434,21 +1513,32 @@ export function openCompetitionForm(editId,opts){
         <button type="button" class="btn sm" data-action="comp-save-cxone" data-comp-id="${esc(comp.id)}">Save CxOne</button>
         ${cxConfigured?`<button type="button" class="btn sm danger" data-action="comp-remove-cxone" data-comp-id="${esc(comp.id)}">Remove CxOne</button>`:''}
       </div>`:''}`; // for new events, CxOne is saved automatically after creation
-  // Event team reports — "Add the qualifying questions", on every CREATE (blank
-  // or from a template; an edit adds them through the challenge library), seeded
-  // from the kind (`defaults.add_qualifying`, ON for a Booth Event) — off when
-  // the template has staff compete on, which refuses them (sealed challenges only).
+  // THE QUESTIONS SECTION (template cleanup, owner's brief, 11 Dec 2026): on a
+  // create, in plain view, the qualifying box and, from a recommended setup or a
+  // template, four suggested bank questions (`_compSuggestHtml`, filled after
+  // render by `loadCompSuggestions`). The qualifying box is ticked on a create
+  // from a template, and on a blank one seeded from the kind
+  // (`defaults.add_qualifying`, on for a Booth Event); never ticked where the
+  // template has staff compete on, which refuses them (sealed questions only).
+  let questionsSection='';
   if(!comp){
-    const _qSeed=!(src&&src.staff_compete)&&!!((_kinds.find(k=>k.value===kind)||{}).defaults||{}).add_qualifying;
-    cxoneSection=`
-      <div class="help-label-row comp-form-head-row"><h3 class="comp-form-cxone-heading">Qualifying questions</h3><span data-help="event.qualifying" data-help-label="Qualifying questions"></span></div>
-      <div class="form-group">
-        <label class="checkbox-row" style="cursor:pointer">
-          <input type="checkbox" id="comp-add-qualifying" ${_qSeed?'checked':''}/>
-          <span>Add the qualifying questions</span>
-        </label>
-        <p class="comp-form-cxone-note">Four pick-one questions (team size, current scanner, evaluation timeline, follow-up). Every answer is accepted and scores no points; the event team's lead reports read them. You can edit or remove them afterwards.</p>
-      </div>`+cxoneSection;
+    const _qSeed=!(src&&src.staff_compete)&&(!!tpl||!!((_kinds.find(k=>k.value===kind)||{}).defaults||{}).add_qualifying);
+    // Suggested only where the setup brings no questions of its own (the
+    // recommended setups; an organiser's template that holds questions keeps
+    // exactly those), and only to a role that may read the bank and assign.
+    const _tplQ=tpl&&Array.isArray(tpl.task_ids)?tpl.task_ids.length:(tpl&&tpl.task_count)||0;
+    const _suggest=!!tpl&&!_tplQ&&adminCan('challenges.view')&&adminCan('challenges.assign');
+    questionsSection=`
+    <div class="help-label-row comp-form-section-row"><h4 class="comp-form-section">Questions</h4><span data-help="event.questions" data-help-label="Questions"></span></div>
+    <div class="form-group comp-form-questions">
+      <div class="help-label-row"><label class="checkbox-row" style="cursor:pointer">
+        <input type="checkbox" id="comp-add-qualifying" ${_qSeed?'checked':''}/>
+        <span>Add the qualifying questions</span>
+      </label><span data-help="event.qualifying" data-help-label="Qualifying questions"></span></div>
+      <p class="comp-form-reveal-hint">Four pick-one questions (team size, current scanner, evaluation timeline, follow-up). Every answer is accepted and scores no points; the event team's lead reports read them. You can edit or remove them afterwards.</p>
+      ${_suggest?`<div id="comp-suggest" class="comp-suggest" aria-live="polite" data-kind="${esc(kind)}"><p class="comp-suggest-note">Finding questions in the Question bank…</p></div>`
+        :`<p class="comp-form-reveal-hint" id="comp-suggest-none">${_tplQ?`The template's ${_tplQ} question${_tplQ===1?'':'s'} come with it. `:''}Add more from the event's Questions section once it is created (+ Add from bank).</p>`}
+    </div>`;
   }
 
   // ── v8.4.0 — THE SIGN-UP FORM THIS EVENT ASKS FOR ──────────────────────────
@@ -1810,9 +1900,7 @@ ${_regEnded?'      <p class="comp-form-reveal-hint"><strong>This event has ended
       </p>
     </div>
 
-    <!-- Stage B (owner ruling, 27 Nov 2026): the form picks no questions. A
-         blank event gets them from its Questions section's one door, + Add from
-         bank; a template's questions come with its spawn. -->
+    ${questionsSection}
 
     <!-- ADVANCED: the rarely changed settings, collapsed on a create AND on an
          edit (owner's decision, 27 Nov 2026: rarely changed either way). Nothing
@@ -1933,6 +2021,7 @@ ${_regEnded?'      <p class="comp-form-reveal-hint"><strong>This event has ended
   }
   renderRegPreview();   // the sign-up preview beside the field switches (no-op when not rendered)
   overlayDismiss(overlay,()=>overlay.remove());
+  loadCompSuggestions();   // the Questions section's suggestions (no-op without the box)
   setTimeout(()=>document.getElementById('comp-name')?.focus(),0);
   // v7.13.0 — reflect the initial cxone_disabled state (a pre-checked box on an
   // edit should render the CxOne override fields disabled from the start), and
@@ -3764,8 +3853,17 @@ export async function saveCompetition(){
   }
 
 
+  // The suggested questions the admin kept ticked (template cleanup, 11 Dec
+  // 2026), added once the event exists; read before the form closes. A Finish
+  // creating after a failed first save adds them again harmlessly (each is
+  // already there and counts as such).
+  let _qAdd=null;
+  if(creating&&compId){
+    const _picked=_tickedSuggestions();
+    if(_picked.length)_qAdd=await _addSuggestedQuestions(compId,_picked);
+  }
   document.getElementById('comp-form-overlay')?.remove();
-  if(cxoneFailed)showToast(`Event created, but CxOne config was NOT saved: ${cxoneFailed}. Open the event and re-enter it under CxOne settings.`,'error');
+  if(cxoneFailed)showToast(`Event created, but CxOne config was NOT saved: ${cxoneFailed}. Open the event and re-enter it under CxOne settings.${_qAdd&&_qAdd.text?' '+_qAdd.text:''}`,'error');
   else{
     // Report the ACTUAL revive outcome from the server, not a pre-save guess.
     // Single-slot: the comp PUT returns {allSolved, statusChanged, oldStatus, newStatus}.
@@ -3786,8 +3884,10 @@ export async function saveCompetition(){
       // save revive the event on the next attempt.
       else if(_allSolved)_msg='Saved. The event stays ended — every participant had already finished every question (solved it, or run out of attempts). Add new participants, or grant an exhausted participant more attempts, to revive it.';
     }
-    showToast(_msg);
+    if(_qAdd&&_qAdd.text)_msg+=' '+_qAdd.text;
+    showToast(_msg,_qAdd&&_qAdd.failed?'info':'success');
   }
+  if(_qAdd&&_qAdd.refused&&_qAdd.refused.length)showAssignmentRefusalModal(_qAdd.refused);
   await loadAdminCompetitions();
   renderScopeBanner();
   // A template brought its challenges and join link: the event is ready to

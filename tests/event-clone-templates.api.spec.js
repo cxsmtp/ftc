@@ -237,12 +237,12 @@ test.describe("v8.15.0 — Event templates", () => {
     const list = (await r.json()).templates;
     const built = list.filter(t => t.is_builtin);
     expect(built.map(t => [t.name, t.event_kind]).sort()).toEqual([
-      ["Booth day (8 hours)", "booth"], ["Competition (several sessions)", "tournament"], ["Learning program (30 days)", "program"],
+      ["Booth Event (one day)", "booth"], ["Competition (one day)", "tournament"], ["Program (30 days)", "program"],
     ]);
     for (const t of built) expect(t.task_ids, `${t.name} carries no challenges`).toEqual([]);
     // The booth's recommended setup runs a full conference day with its join link open.
-    expect(built.find(t => t.event_kind === "booth").settings).toEqual({ duration_minutes: 480, self_enroll_enabled: true });
-    expect(built.find(t => t.event_kind === "tournament").settings).toEqual({ duration_minutes: 120 });
+    expect(built.find(t => t.event_kind === "booth").settings).toEqual({ duration_minutes: 420, self_enroll_enabled: true });
+    expect(built.find(t => t.event_kind === "tournament").settings).toEqual({ duration_minutes: 420 });
     expect(built.find(t => t.event_kind === "program").settings).toEqual({ duration_minutes: 43200 });
   });
 

@@ -645,6 +645,7 @@ route's own tier guard.
 | `GET /api/admin/tags` | **scoped** |  |
 | `GET /api/admin/task-tags` | **scoped** |  |
 | `GET /api/admin/tasks` | **scoped** |  |
+| `GET /api/admin/tasks/suggestions` | **scoped** | the create form's suggested bank questions: the caller's visible bank only |
 | `POST /api/admin/tasks` | **scoped** |  |
 | `DELETE /api/admin/tasks/:id` | superadmin |  |
 | `PUT /api/admin/tasks/:id` | **scoped** | **author only** on a sealed challenge, whatever the tier — or a superadmin who has revealed it (§9.7) |

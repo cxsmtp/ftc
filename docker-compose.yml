@@ -18,7 +18,7 @@ services:
     # (scripts/bump-version.js), which rewrites this line, version.json,
     # package.json and swagger.yaml's info.version together; `npm run
     # check-version` (scripts/check-version.js) catches drift.
-    image: hackarena:9.4.3
+    image: hackarena:9.5.0
     pull_policy: build
     container_name: hackarena
     ports:

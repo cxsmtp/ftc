@@ -567,3 +567,17 @@ export function rankingWords(c){
   const what=ch==='overall'?'One overall winner':ch==='both'?'A winner per session and overall':'A winner per session';
   return ch!=='per_session'&&c&&c.leaderboard_percent?`${what} · overall board by percentages`:what;
 }
+
+// Template cleanup (owner's brief, 11 Dec 2026): a new event from a recommended
+// setup opens at 08:30, today while that is still ahead, else tomorrow, as a
+// wall clock in the time zone the form shows. `now` is a Date; returns the
+// wall-clock date and time strings the form's inputs take.
+export const DEFAULT_START_TIME = '08:30';
+export function nextDefaultStart(now = new Date(), at = DEFAULT_START_TIME) {
+  const [h, m] = at.split(':').map(Number);
+  const d = new Date(now.getTime());
+  d.setHours(h, m, 0, 0);
+  if (d.getTime() <= now.getTime()) d.setDate(d.getDate() + 1);
+  const p = (n) => String(n).padStart(2, '0');
+  return { date: `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`, time: `${p(d.getHours())}:${p(d.getMinutes())}` };
+}

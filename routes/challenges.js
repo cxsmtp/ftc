@@ -18,6 +18,7 @@ const { swallowed } = require("../lib/best-effort");
 const { isImpersonating } = require("../lib/impersonation"); // v8.12.1 — a seal is never set through somebody else's seat
 const { validateUnencryptedZip, _unlinkAttachmentTempSync, _streamSha256, _attachmentValidationMessage, _slugForDownload, ATTACHMENT_MAX_BYTES, ATTACHMENT_MIME_ALLOW, ATTACHMENT_MAX_PER_TASK, ATTACHMENT_FREE_DISK_MIN_BYTES, reserveAttachmentBudget, preflightAttachmentBudget } = require("../lib/attachments");
 const { challengeFitError, eventConstrainsChallenges, taskConflictingEvent } = require("../lib/challenge-fit");
+const { EVENT_KINDS } = require("../lib/event-policy");
 const { invalidateLeaderboardCache } = require("../lib/leaderboard");
 const { _invalidateMeCache, _invalidateMeCacheForComps } = require("../lib/me-cache");
 const { processRichText, richTextHasContent } = require("../lib/sanitise");
@@ -1203,6 +1204,52 @@ app.delete("/api/admin/tasks/:id/competitions/:cid", requireAdmin, csrfProtectio
 });
 
 // ── Admin task CRUD ─────────────────────────────────────────────────────────
+
+// Template cleanup (owner's brief, 11 Dec 2026) — THE CREATE FORM'S SUGGESTED
+// QUESTIONS. The recommended setup offers four bank questions, one per topic
+// from easy to hard, ticked and swappable; this read is the pool it picks from.
+// Fit for the kind is the server's rule (`challengeFitError`: a Booth Event
+// refuses file answers and `needs:` questions), never a client copy, so nothing
+// suggested is refused at the assign. Only what the assign door would take:
+// bank questions the actor may see, published and visible, not qualifying (the
+// form's own box adds those), not locked unless the actor is a superadmin.
+// Ordered easy, medium, hard, then title; the client picks one per topic.
+const SUGGEST_POOL_MAX = 200;
+app.get("/api/admin/tasks/suggestions", requireAdmin, (req, res) => {
+  const kind = req.query.kind;
+  if (typeof kind !== "string" || !EVENT_KINDS.some(k => k.value === kind)) {
+    return res.status(400).json({ error: "Name the event type the questions are for.", code: "kind_required" });
+  }
+  const _vis = _taskVisibilitySql(req, "t");
+  // Easy first: the ladder's own order (lib/scoring.js POINTS), never a copy.
+  const _levels = Object.keys(POINTS).sort((a, b) => POINTS[a] - POINTS[b]);
+  const _diff = `CASE t.difficulty ${_levels.map((d, i) => `WHEN '${d}' THEN ${i}`).join(" ")} ELSE ${_levels.length} END`;
+  const rows = db.prepare(
+    `SELECT t.id, t.title, t.difficulty, t.answer_type, t.topic_id, tp.name AS topic
+     FROM tasks t LEFT JOIN topics tp ON tp.id = t.topic_id
+     WHERE t.owner_competition_id IS NULL AND t.status = 'published' AND COALESCE(t.active, 1) = 1
+       ${req.session.isSuperAdmin ? "" : "AND COALESCE(t.locked, 0) = 0"}${_vis.clause}
+     ORDER BY ${_diff}, t.title COLLATE NOCASE, t.id`
+  ).all(..._vis.params);
+  const ids = rows.map(r => r.id);
+  const tagsOf = new Map();
+  if (ids.length) {
+    for (const r of db.prepare("SELECT task_id, tag FROM task_tags WHERE task_id IN (SELECT value FROM json_each(?))").all(JSON.stringify(ids))) {
+      if (!tagsOf.has(r.task_id)) tagsOf.set(r.task_id, []);
+      tagsOf.get(r.task_id).push(r.tag);
+    }
+  }
+  const comp = { event_kind: kind };
+  const questions = [];
+  for (const r of rows) {
+    const tags = tagsOf.get(r.id) || [];
+    if (tagsMakeQualifying(tags)) continue;
+    if (challengeFitError(r, comp, tags)) continue;
+    questions.push({ id: r.id, title: r.title, difficulty: r.difficulty, topic_id: r.topic_id || null, topic: r.topic || null });
+    if (questions.length >= SUGGEST_POOL_MAX) break;
+  }
+  res.json({ questions });
+});
 
 app.get("/api/admin/tasks", requireAdmin, (req, res) => {
   const competitionId = req.query.competitionId;

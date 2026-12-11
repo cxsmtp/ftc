@@ -31,14 +31,22 @@ async function templatesByName(name) {
 }
 
 test.describe("Templates — the editor", () => {
-  test("kind cards say three things, as ticked lines", async ({ page }) => {
+  // Template cleanup (11 Dec 2026): one description per card, never two. With
+  // a recommended setup, its own line says what Create makes; the type's three
+  // ticked lines stand in only where there is none (the missing-built-in case,
+  // tests/new-event-page-ui.spec.js).
+  test("kind cards say what Create makes, in one line, and no second description", async ({ page }) => {
     await adminLogin(page);
     await page.goto("/");
     await openTemplates(page);
     const cards = page.locator("#tpl-kind-cards .tpl-kind");
     expect(await cards.count(), "PRECONDITION: the kinds rendered").toBeGreaterThanOrEqual(3);
-    for (let i = 0; i < await cards.count(); i++) {
-      await expect(cards.nth(i).locator(".tpl-kind-bullets li")).toHaveCount(3);
+    const { BUILTIN_TEMPLATES } = require("../lib/event-template-builtins");
+    for (const b of BUILTIN_TEMPLATES) {
+      const card = page.locator(`#tpl-kind-cards .tpl-kind[data-kind="${b.kind}"]`);
+      await expect(card.locator(".tpl-kind-rec-about"), `${b.kind}: one line`).toHaveText(b.description);
+      await expect(card.locator(".tpl-kind-bullets"), `${b.kind}: and not the type's bullets too`).toHaveCount(0);
+      await expect(card, `${b.kind}: the setup's name is not repeated on the card`).not.toContainText(b.name);
     }
   });
 
@@ -505,6 +513,8 @@ test.describe("Templates — a competitor's challenges", () => {
       const name = `C63 ev ${who.email.slice(0, 12)} ${Date.now().toString(36)}`;
       await form.locator("#comp-name").fill(name);
       await form.locator("#comp-date").fill(new Date(Date.now() + 3 * 864e5).toISOString().slice(0, 10));
+      // The qualifying questions a template create ticks are not this test's.
+      await form.locator("#comp-add-qualifying").uncheck();
       await form.locator('[data-action="comp-save"]').click();
       await p.locator("#modal-confirm-btn").click();
       await expect(form).toHaveCount(0, { timeout: 20000 });

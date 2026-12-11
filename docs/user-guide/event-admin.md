@@ -765,8 +765,9 @@ its activity already says it failed).
   and the others spaced as the template sets them, each asking its questions. A
   question held by an event you compete in is left out of an event you create
   from a template or by cloning, and the message names it with that reason.
-  The quick spin offers **Add the qualifying questions**, ticked for a Booth
-  Event, except on a template where staff compete: such an event holds sealed
+  The quick spin opens at **08:30** (today while that is still ahead, else
+  tomorrow) with the name left for you, and offers **Add the qualifying
+  questions**, ticked, except on a template where staff compete: such an event holds sealed
   questions only, and a qualifying question can never be sealed. A start
   inside the hour the clocks skip when they go forward is refused.
 
