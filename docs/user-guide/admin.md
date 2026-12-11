@@ -3466,10 +3466,12 @@ on the cross-event **People** page.
 - **Cancel** takes this event out of the invitation. An invitation that names
   only this event can then no longer be used at all: its link, signing up with
   the address and signing in no longer add the person to anything through it.
-  One that names other events too stays open for them. A joined invitation
-  cannot be cancelled: remove the person from the event instead. An organiser
-  limited to their own events cannot cancel an invitation that also adds the
-  person to a group they do not manage.
+  One that names other events too stays open for them, but any group on it
+  that is linked to this event is taken off it as well, so the person cannot
+  reach this event through that group. A joined invitation cannot be
+  cancelled: remove the person from the event instead. An organiser limited to
+  their own events cannot cancel an invitation when that would take away a
+  group they do not manage.
 
 Both need the right to invite people, and neither is offered to somebody
 competing in the event (the row says why). Each is recorded on the event's

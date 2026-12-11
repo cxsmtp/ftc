@@ -1,6 +1,6 @@
 {
   "name": "hackathon-platform",
-  "version": "9.4.1",
+  "version": "9.4.2",
   "description": "Self-contained hackathon platform",
   "main": "server.js",
   "engines": {

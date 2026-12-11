@@ -16,7 +16,7 @@
 //     link): rows are keyed by fingerprint; a failed re-send hands the link back
 //     only when the actor may hold it (`linkRevealableFor`).
 //   * CANCEL takes this event's part out (the invitation stays live for its
-//     other events), and an invitation naming only this event is dead at EVERY
+//     other events, less its groups bound to this event), and an invitation naming only this event is dead at EVERY
 //     claim door: the lookup, the registration link, the live-invitation lookup
 //     by address at sign-up and the sign-in claim of an existing account — each
 //     with a live-invitation control through the same door.
@@ -156,6 +156,63 @@ test.describe("an event's invitations", () => {
     expect(ev).toMatchObject({ invitation_fp: fp(id), cancelled: "this_event" });
     expect(ev.ip, "the request's context").toBeTruthy();
     expect(JSON.stringify(compEvents(W.mine.id, "invitation_cancelled"))).not.toContain(id);
+  });
+
+  test("a part cancel also takes off the invitation its groups bound to this event", async () => {
+    // Owner decision (11 Dec 2026): else the claim adds the person to the group
+    // and group sync enrols them in the event cancelled for them. Groups planted
+    // and bound by SQL: the group doors are not under test here.
+    const mkGroup = (label, compIds) => {
+      const id = crypto.randomUUID(), name = uniq("g-" + label);
+      sql(db => {
+        db.prepare("INSERT INTO groups (id, name, name_key, created_at, created_by) VALUES (?,?,?,?,?)").run(id, name, name.toLowerCase(), new Date().toISOString(), "superadmin");
+        for (const c of compIds) db.prepare("INSERT INTO competition_groups (competition_id, group_id, assigned_by, assigned_at) VALUES (?,?,?,?)").run(c, id, "superadmin", new Date().toISOString());
+      }, false);
+      return id;
+    };
+    const gMine = mkGroup("mine", [W.mine.id]), gTheirs = mkGroup("theirs", [W.theirs.id]), gFree = mkGroup("free", []);
+    const inGroup = (gid, uid) => !!sql(db => db.prepare("SELECT 1 FROM group_members WHERE group_id=? AND user_id=?").get(gid, uid));
+    const plant = (email, groupIds) => { const id = crypto.randomUUID(); sql(db => db.prepare("INSERT INTO invitations (id, email, competition_ids, group_ids, invited_by, created_at, last_send_success) VALUES (?,?,?,?,?,?,1)").run(id, email, JSON.stringify([W.mine.id, W.theirs.id]), JSON.stringify(groupIds), "superadmin", new Date().toISOString()), false); return id; };
+
+    const a = addr("part-groups");
+    const id = plant(a, [gMine, gTheirs, gFree]);
+    const r = await act(W.sa, W.saCsrf, W.mine.id, fp(id), "cancel");
+    expect(r.status, r.text).toBe(200);
+    expect(r.body).toMatchObject({ cancelled: "this_event", groups_removed: 1 });
+    expect(JSON.parse(invRow(a).group_ids), "only the group bound to this event comes off").toEqual([gTheirs, gFree]);
+    const ev = compEvents(W.mine.id, "invitation_cancelled").find(d => d.email === a);
+    expect(ev).toMatchObject({ invitation_fp: fp(id), cancelled: "this_event", groups_removed: 1 });
+    // The link still joins the other event and its groups, never this event.
+    expect((await signUp(a, { invitationId: id })).status).toBe(200);
+    const uid = userId(a);
+    await expect.poll(() => member(W.theirs.id, uid), { message: "joined the event still on it" }).toBe(true);
+    expect(inGroup(gTheirs, uid) && inGroup(gFree, uid), "CONTROL: the other groups are still added").toBe(true);
+    expect(inGroup(gMine, uid), "never the group bound to the cancelled event").toBe(false);
+    expect(member(W.mine.id, uid), "so group sync never enrols them here").toBe(false);
+
+    // A part cancel with no group bound here takes none (no groups_removed).
+    const b = addr("part-nogroups");
+    const bId = plant(b, [gTheirs]);
+    const rb = await act(W.eaApi, W.eaCsrf, W.mine.id, fp(bId), "cancel");
+    expect(rb.status, "a group out of the organiser's reach but not taken does not refuse").toBe(200);
+    expect(rb.body.groups_removed).toBeUndefined();
+    expect(JSON.parse(invRow(b).group_ids)).toEqual([gTheirs]);
+
+    // Scope: a group bound here AND to another organiser's event is not theirs
+    // to take away.
+    const gShared = mkGroup("shared", [W.mine.id, W.theirs.id]);
+    const c = addr("part-shared");
+    const cId = plant(c, [gShared]);
+    const row = (await list(W.eaApi, W.mine.id)).body.invitations.find(x => x.email === c);
+    expect(row.can_cancel, "the list does not offer it").toBe(false);
+    expect(row.cancel_refusal).toMatch(/group you do not manage/);
+    const rc = await act(W.eaApi, W.eaCsrf, W.mine.id, fp(cId), "cancel");
+    expect(rc.status).toBe(409);
+    expect(rc.body.code).toBe("invitation_groups_outside_scope");
+    expect(JSON.parse(invRow(c).competition_ids), "nothing changed").toEqual([W.mine.id, W.theirs.id]);
+    const rcSa = await act(W.sa, W.saCsrf, W.mine.id, fp(cId), "cancel");
+    expect(rcSa.body, "CONTROL: a superadmin may").toMatchObject({ cancelled: "this_event", groups_removed: 1 });
+    expect(JSON.parse(invRow(c).group_ids)).toEqual([]);
   });
 
   test("a whole cancel closes every claim door (each beside a live control)", async () => {

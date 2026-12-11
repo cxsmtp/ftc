@@ -3247,11 +3247,22 @@ test.describe("Docs hygiene", () => {
     const fs = require("fs"), pathMod = require("path");
     const dir = pathMod.join(__dirname, "..", ".github", "workflows");
     const RUNNER = "cx-private-ubuntu-x64";
-    const bad = [];
+    // Reviewed exceptions, `file: label` with the reason (owner decision, 11 Dec
+    // 2026). Checked both ways: an entry no workflow uses any more fails too.
+    const RUNNER_EXCEPTIONS = {
+      // Builds, boots and signs the image the podman servers pull. It runs on
+      // GitHub's own runner on purpose: it needs Docker and pushes to GHCR with
+      // the repository's own token, signing with the image-signing key.
+      "release-image.yml: ubuntu-24.04": "the signed release image build",
+    };
+    const bad = [], used = new Set();
     for (const f of fs.readdirSync(dir).filter(x => /\.ya?ml$/.test(x))) {
       const src = fs.readFileSync(pathMod.join(dir, f), "utf8");
       for (const m of src.matchAll(/^\s*runs-on:\s*(\S+)/gm)) {
-        if (m[1] !== RUNNER) bad.push(`${f}: runs-on: ${m[1]}`);
+        const key = `${f}: ${m[1]}`;
+        if (m[1] === RUNNER) continue;
+        if (RUNNER_EXCEPTIONS[key]) { used.add(key); continue; }
+        bad.push(`${f}: runs-on: ${m[1]}`);
       }
       // job id -> name, for top-level jobs (2-space indent under `jobs:`)
       const jobs = [...src.matchAll(/^ {2}([a-z0-9][a-z0-9-]*):\s*$/gm)]
@@ -3267,6 +3278,8 @@ test.describe("Docs hygiene", () => {
       `with runners attached; others either fail immediately or queue for ever — and set ` +
       `\`name\` equal to its job id (so branch protection can require it):\n  ` + bad.join("\n  ")
     ).toEqual([]);
+    expect(Object.keys(RUNNER_EXCEPTIONS).filter(k => !used.has(k)),
+      "a runner exception no workflow uses any more: delete it").toEqual([]);
   });
 
   test("v7.16.3: each guide illustrates the alert with ITS OWN audience's view", () => {
