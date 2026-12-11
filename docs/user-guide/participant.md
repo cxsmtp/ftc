@@ -382,8 +382,7 @@ colours and corner shapes, never what anything does. When your organisers have
 set the look for everyone, the row says so and the page explains it. **Show all
 tips** opens every small **?** note on every page at once. Your choices are kept
 in this browser; until you pick a look you get the one your organisers chose for
-everyone, or, if they chose none, Ambient following your device's light or dark
-setting.
+everyone, or, if they chose none, Ambient in light mode.
 
 ![The Appearance page: mode, the two looks with live previews, and Show all tips](../screenshots/participant/23-appearance.png)
 

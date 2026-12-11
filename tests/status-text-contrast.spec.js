@@ -196,7 +196,7 @@ async function hoverRow(page, row, what) {
 
 /**
  * Follow the OS into dark and assert it did. Nothing stored is the house mode,
- * which follows the OS too (HOUSE_MODE "system"); the helper stores "system" first
+ * light (HOUSE_MODE "light"); the helper stores "system" first
  * so the page follows the OS live whatever that default becomes.
  */
 async function toDark(page) {

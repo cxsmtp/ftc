@@ -6,7 +6,7 @@
 // page's Mode control (Auto / Light / Dark); signed out, the look picker's
 // (Auto / Day / Night). Both write the same per-browser preference, which
 // public/theme-boot.js paints before the first frame. What is pinned here:
-//   - a fresh visitor follows the device (the house mode, "system");
+//   - a fresh visitor gets light, whatever the device says (the house mode);
 //   - the Appearance page's Mode control stores each choice, paints it, says
 //     which one is in force, and Auto returns to following the device;
 //   - the look picker's mode writes the same preference;
@@ -40,14 +40,15 @@ test.describe("The mode preference", () => {
     finally { await s.api.dispose(); }
   });
 
-  test("a fresh visitor follows the device (the house mode)", async ({ page }) => {
-    // A fresh visitor is pinned to nothing and gets the house mode, "system":
-    // the device's own mode (operator ruling, 13 Nov 2026).
+  test("a fresh visitor gets light, even on a dark device (the house mode)", async ({ page }) => {
+    // A fresh visitor is pinned to nothing and gets the house mode, "light"
+    // (owner's standing order, 11 Dec 2026: never a dark or device-following
+    // default). Stored "system" still follows the device (below).
     await open(page, { colorScheme: "light" });
     expect(await applied(page), "CONTROL: a light OS paints light").toBe("light");
     await open(page, { colorScheme: "dark" });
     expect(await pref(page), "an untouched install stores nothing").toBeNull();
-    expect(await applied(page), "…and a dark OS paints dark").toBe("dark");
+    expect(await applied(page), "…and a dark OS paints light too").toBe("light");
   });
 
   test("Appearance's Mode control stores and paints each choice, says which is in force, and Auto follows the device again", async ({ page }) => {
@@ -63,7 +64,7 @@ test.describe("The mode preference", () => {
     const btn = (m) => group.locator(`[data-action="appearance-mode"][data-mode="${m}"]`);
     await expect(group.locator('[data-action="appearance-mode"]'), "Auto, Light and Dark").toHaveCount(3);
     const pressed = () => group.locator('[aria-pressed="true"]').evaluateAll(els => els.map(e => e.dataset.mode));
-    expect(await pressed(), "nothing chosen: the house mode, Auto, is the one in force").toEqual(["system"]);
+    expect(await pressed(), "nothing chosen: the house mode, Light, is the one in force").toEqual(["light"]);
     expect(await pref(page), "…and nothing is stored").toBeNull();
 
     await btn("light").click();

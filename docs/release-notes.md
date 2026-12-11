@@ -6,6 +6,13 @@ differently and what visible breakage was fixed. A version that changed nothing
 you or a participant would notice is not listed, so the version in the header
 is sometimes newer than the top entry.
 
+## 9.4.3 — 11 December 2026
+
+### New and changed
+
+- **Light is the default.** For everyone: a browser that has not picked a mode now opens in light mode, whatever the device is set to. Auto in Appearance still follows the device.
+- **The server log confirms a new mail server.** For operators: saving a mail server in Settings now writes whether it answered, so the log no longer ends on the old server's failure.
+
 ## 9.4.2 — 11 December 2026
 
 ### New and changed

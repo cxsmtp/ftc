@@ -3,14 +3,14 @@
 // html[data-look], [data-theme] and [data-ambient] attributes are already in
 // place on first paint.
 // Mode precedence: explicit stored choice ("hck-theme" in localStorage) >
-// the platform's mode > the house default (HOUSE_MODE, "system": the device's
-// own mode). "system" follows the OS (matchMedia); ui/theme.js re-applies on an
+// the platform's mode > the house default (HOUSE_MODE, "light": the owner's
+// standing order, 11 Dec 2026). "system" follows the OS (matchMedia); ui/theme.js re-applies on an
 // OS change while the preference is "system".
 (function () {
   // THE LOOK (html[data-look]) and its ambient light colour (html[data-ambient]),
   // per browser: "hck-look" and "hck-ambient" beside "hck-theme". An unknown or
-  // missing look is Ambient, the house default (HOUSE_LOOK, in the device's own
-  // mode: HOUSE_MODE); an unknown ambient is none (the
+  // missing look is Ambient, the house default (HOUSE_LOOK, by day:
+  // HOUSE_MODE); an unknown ambient is none (the
   // look's own default colour). A stored look that is no longer offered (a
   // retired one) counts as no choice. These tables mirror
   // public/js/ui/theme.js LOOKS / AMBIENTS (a classic script cannot import it).
@@ -24,7 +24,7 @@
   var MODES = { system: 1, light: 1, dark: 1 };
   // THE HOUSE DEFAULT: what a browser paints when neither the platform, the
   // event nor the viewer chose (ui/theme.js HOUSE_LOOK / HOUSE_MODE mirror it).
-  var HOUSE_LOOK = "ambient", HOUSE_MODE = "system";
+  var HOUSE_LOOK = "ambient", HOUSE_MODE = "light";
   // THE PLATFORM LOOK (lib/platform-look.js) arrives on every page that runs
   // this script (the SPA shell, the help page and the pages opened from email
   // links) as <html data-platform-look='{"look","mode","ambient","lock","stamp"}'>,
@@ -38,7 +38,7 @@
   //      unless it was made before the platform's last "Apply to everyone now"
   //      ("hck-look-v" < stamp): then it is dropped here, once;
   //   4. an unlocked event look; 5. the platform look; 6. the house default
-  //      (HOUSE_LOOK / HOUSE_MODE: Ambient, following the device).
+  //      (HOUSE_LOOK / HOUSE_MODE: Ambient by day).
   function str(s, k) { try { return s.getItem(k); } catch (_) { return null; } }
   var P = {};
   try { P = JSON.parse(document.documentElement.getAttribute("data-platform-look") || "{}") || {}; } catch (_) { P = {}; /* an unrendered placeholder: no platform look */ }

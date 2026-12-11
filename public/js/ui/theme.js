@@ -8,7 +8,7 @@ import { renderReleaseNotesButton } from "../features/release-notes.js";
 // platform, the event nor the viewer has chosen. public/theme-boot.js mirrors
 // both (HOUSE_LOOK / HOUSE_MODE); change them together.
 export const HOUSE_LOOK = "ambient";
-export const HOUSE_MODE = "system";
+export const HOUSE_MODE = "light";
 
 /**
  * The user's mode PREFERENCE ("hck-theme": system | light | dark), which is not
@@ -16,9 +16,9 @@ export const HOUSE_MODE = "system";
  * depending on the OS. It is set by the Appearance page's Mode control (and,
  * signed out, the look picker's), each offering all three, so there is always a
  * way back to following the OS. Anything not recognised (including nothing
- * stored) is the house mode, "system" (HOUSE_MODE: follow the device; part of
- * the flat-design plan the operator approved, 13 Nov 2026), unless the platform
- * look sets a mode.
+ * stored) is the house mode, "light" (HOUSE_MODE: the owner's standing order,
+ * 11 Dec 2026, replacing "follow the device" of 13 Nov 2026), unless the
+ * platform look sets a mode.
  */
 export function _themePreference() {
   const s = _appearanceSources();
@@ -92,7 +92,7 @@ export function _writePref(key, value) {
 //   3. this browser's own choice, unless it predates the platform's last
 //      "Apply to everyone now" (its "hck-look-v" is older than the stamp);
 //   4. an unlocked event look; 5. the platform look; 6. the house default
-//      (HOUSE_LOOK / HOUSE_MODE: Ambient, following the device).
+//      (HOUSE_LOOK / HOUSE_MODE: Ambient by day).
 const _MODES = new Set(["system", "light", "dark"]);
 let _platform = null;
 function _parsePlatform(o) {

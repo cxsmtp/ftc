@@ -1250,8 +1250,8 @@ test.describe("Verification pages CSP compliance", () => {
     // anywhere — and that is the mechanism, not a coincidence, behind the gaps
     // this audit found on that side (no designed focus ring, no color-scheme
     // meta, an ungated hover). A fork is dangerous when one side is unobserved.
-    // Nothing stored is already the house mode, which follows the device (HOUSE_MODE
-    // "system", public/theme-boot.js); "system" is stored here so each scheme below
+    // Nothing stored is the house mode, light (HOUSE_MODE
+    // "light", public/theme-boot.js); "system" is stored here so each scheme below
     // reaches the page whatever that default becomes.
     await page.addInitScript(() => { try { localStorage.setItem("hck-theme", "system"); } catch (_) { /* no storage */ } });
     for (const scheme of ["light", "dark"]) {

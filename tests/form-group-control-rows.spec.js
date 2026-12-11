@@ -88,7 +88,7 @@ async function expectTheme(page, theme) {
 }
 
 async function toDarkTheme(page) {
-  // Nothing stored is the house mode, which follows the OS too (HOUSE_MODE "system"); "system" is stored
+  // Nothing stored is the house mode, light (HOUSE_MODE "light"); "system" is stored
   // so the page follows the OS live whatever that default becomes.
   const was = await page.evaluate(() => { try { const v = localStorage.getItem("hck-theme"); localStorage.setItem("hck-theme", "system"); return v; } catch (_) { return "unreadable"; } });
   expect([null, "system"], "PRECONDITION: no stored theme pin (nothing, or \"system\")").toContain(was);

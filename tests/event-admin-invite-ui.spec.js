@@ -162,7 +162,7 @@ const namesList = res => (res || []).some(r => r.id === "scrollable-region-focus
 /** The theme the page RESOLVED, from the attribute theme-boot writes. */
 const themeOf = page => page.evaluate(() => document.documentElement.dataset.theme);
 
-/** Follow the OS into `scheme` and settle. Nothing stored is the house mode, which follows the OS too (HOUSE_MODE "system"); "system" is stored first so the helper holds whatever that default becomes. */
+/** Follow the OS into `scheme` and settle. Nothing stored is the house mode, light (HOUSE_MODE "light"); "system" is stored first so the helper holds whatever that default becomes. */
 async function toTheme(page, scheme) {
   await page.evaluate(() => { try { localStorage.setItem("hck-theme", "system"); } catch (_) { /* no storage */ } });
   await page.emulateMedia({ colorScheme: scheme });

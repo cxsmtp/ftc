@@ -22,7 +22,7 @@ import { showToast } from "../ui/toast.js";
 import { LOOKS, AMBIENTS, applyPlatformLook } from "../ui/theme.js";
 import { settingsCardOffered } from "../ui/nav.js"; // each Settings card follows its routes' permissions (read inside functions only)
 
-const MODE_OPTS = [["", "Leave to each browser (follows the device by default)"],["system", "Auto (follow the device)"], ["light", "Light"], ["dark", "Dark"]];
+const MODE_OPTS = [["", "Leave to each browser (light by default)"],["system", "Auto (follow the device)"], ["light", "Light"], ["dark", "Dark"]];
 
 function _opts(list, cur) {
   return list.map(([v, t]) => `<option value="${esc(v)}"${v === cur ? " selected" : ""}>${esc(t)}</option>`).join("");

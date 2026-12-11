@@ -1190,7 +1190,7 @@ The **Appearance page** (account menu → **Appearance**) has one section that
 only you, and a custom role allowed to change the platform look, see:
 **Organisation default**. Pick a **Default look** and press **Save
 default**: every browser that has not picked a look of its own gets it, signed in
-or not. With none set, the house default applies: **Ambient**, following each device's light or dark setting. The change is
+or not. With none set, the house default applies: **Ambient** in light mode. The change is
 recorded in the settings history.
 
 ### The platform look (Settings)
