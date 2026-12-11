@@ -100,6 +100,7 @@ import * as _ns85 from "./../features/topics-admin.js";    // stage B — the Qu
 import * as _ns86 from "./../features/staff-teams.js";     // the staff-teams directory (Settings → People) and its two event doors
 import * as _ns87 from "./../features/marketing-admin.js"; // the Marketing page (GET /api/admin/analytics/marketing)
 import * as _ns88 from "./../features/task-sessions.js";   // per-session question sets: the workspace Questions section's Sessions choice
+import * as _ns89 from "./../features/event-invitations.js"; // an event's invitations list (workspace Participants): see, cancel, re-send
 import * as _ns41 from "./../features/choice-tap.js"; // v8.13.0 — the booth tap-to-answer view (CHOICE_TAP_MQ on window for tests)
 import { wirePickerFilter } from "./../ui/list-controls.js"; // v7.20.11 — the analytics pickers filter through it (it mounts its own count node)
 
@@ -124,7 +125,7 @@ function boot() {
   // showing the name and hiding it.
   initPlatformNameFit();
   // Restore the classic-script global namespace (tests + window.* handoffs).
-  Object.assign(window, _ns0, _ns1, _ns2, _ns3, _ns4, _ns5, _ns6, _ns7, _ns8, _ns9, _ns10, _ns11, _ns12, _ns13, _ns14, _ns16, _ns17, _ns18, _ns19, _ns20, _ns21, _ns22, _ns23, _ns24, _ns25, _ns26, _ns27, _ns28, _ns29, _ns30, _ns31, _ns32, _ns33, _ns35, _ns34, _ns36, _ns37, _ns38, _ns39, _ns40, _ns41, _ns42, _ns50, _ns51, _ns52, _ns53, _ns60, _ns61, _ns62, _ns63, _ns64, _ns65, _ns70, _ns72, _ns81, _ns66, _ns83, _ns84, _ns85, _ns86, _ns87, _ns88);
+  Object.assign(window, _ns0, _ns1, _ns2, _ns3, _ns4, _ns5, _ns6, _ns7, _ns8, _ns9, _ns10, _ns11, _ns12, _ns13, _ns14, _ns16, _ns17, _ns18, _ns19, _ns20, _ns21, _ns22, _ns23, _ns24, _ns25, _ns26, _ns27, _ns28, _ns29, _ns30, _ns31, _ns32, _ns33, _ns35, _ns34, _ns36, _ns37, _ns38, _ns39, _ns40, _ns41, _ns42, _ns50, _ns51, _ns52, _ns53, _ns60, _ns61, _ns62, _ns63, _ns64, _ns65, _ns70, _ns72, _ns81, _ns66, _ns83, _ns84, _ns85, _ns86, _ns87, _ns88, _ns89);
   // Live getters/setters mirroring the S state object onto window.
   for (const _k of Object.keys(S)) {
     if (!(_k in window)) { try { Object.defineProperty(window, _k, { get: () => S[_k], set: (v) => { S[_k] = v; }, configurable: true }); } catch (e) { console.warn('Could not expose state key on window', _k, e); } }
@@ -1874,6 +1875,7 @@ function boot() {
   // reaches them without nav importing either module.
   _ns50.initEventWorkspace();
   _ns83.initEventTeam({ registerAction, registerChange });   // after the workspace: wraps its adminNavBuilt hook
+  _ns89.initEventInvitations({ registerAction });
   _ns86.initStaffTeams({ registerAction });
   _ns87.initMarketingAdmin({ registerAction, registerChange }); // the Marketing page: its loader, actions and "?" tips
   _ns62.initFiltersPanels();

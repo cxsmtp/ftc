@@ -3416,6 +3416,37 @@ invitee joins as one if they register before its late-entry deadline.
 
 ![Invite Participants dialog](../screenshots/admin/16-invite-dialog.png)
 
+### An event's invitations
+
+Inside an event, its **Participants** section ends with an **Invitations** list:
+everyone invited to that event by email, who invited them, when it was sent, and
+where each invitation stands — **Waiting** (sent, not used yet), **Not
+delivered** (the mail server did not take its last email), **Opted out of
+email** (the address unsubscribed, so nothing is sent to it), **Joined** (used)
+or **Cancelled**. Invitations do not expire. Another event the same invitation
+names is listed beside it; an organiser limited to their own events sees only
+their events named and the rest counted. The list sorts and filters by any
+column, like every table, and **Refresh invitations** reads it again; it is not
+on the cross-event **People** page.
+
+- **Re-send** emails the same invitation again, with the same link. It is not
+  offered within 10 minutes of its last email (the row says so), nor to an
+  address that opted out of email. When the mail server does not take it, the
+  dialog gives you the invitation's link to pass on yourself — unless the
+  invitation also names an event or group that is not yours, when only an
+  administrator gets the link.
+- **Cancel** takes this event out of the invitation. An invitation that names
+  only this event can then no longer be used at all: its link, signing up with
+  the address and signing in no longer add the person to anything through it.
+  One that names other events too stays open for them. A joined invitation
+  cannot be cancelled: remove the person from the event instead. An organiser
+  limited to their own events cannot cancel an invitation that also adds the
+  person to a group they do not manage.
+
+Both need the right to invite people, and neither is offered to somebody
+competing in the event (the row says why). Each is recorded on the event's
+History.
+
 ### Searching and filtering
 
 Every list tab (Events, Questions, Participants, Submissions, Logs)

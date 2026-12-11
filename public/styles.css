@@ -4154,6 +4154,12 @@ h1[tabindex="-1"],h2[tabindex="-1"],.page[tabindex="-1"],.admin-tab-pane[tabinde
 /* People: the one note saying admin accounts are listed (a link to one). */
 .p-admins-note{margin:0 0 var(--s-3);padding:var(--s-2) var(--s-3);border:1px solid var(--border);border-radius:var(--r-m);background:var(--surface-2);color:var(--text-2);font-size:var(--fs-13);line-height:1.45}
 .p-admins-note[hidden]{display:none}
+/* An event's invitations (workspace Participants, features/event-invitations.js). */
+.ws-invitations{margin-top:var(--s-6)}
+.ws-invitations[hidden]{display:none}
+.ws-inv-head{display:flex;align-items:center;gap:var(--s-2);flex-wrap:wrap;margin-bottom:var(--s-3)}
+.ws-inv-head h3{margin:0}
+.ws-inv-actions{display:flex;align-items:center;gap:var(--s-2);flex-wrap:wrap}
 /* Analytics inside a workspace: the event it measures, named, not picked. */
 .analytics-ws-event{display:flex;align-items:center;flex-wrap:wrap;gap:var(--s-2);margin:var(--s-2) 0 0;font-weight:var(--fw-semibold);color:var(--text)}
 .comp-kind-blurb{margin:6px 0 2px;font-size:var(--fs-13);color:var(--muted);line-height:1.45}

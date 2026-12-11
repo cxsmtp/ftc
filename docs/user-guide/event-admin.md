@@ -641,6 +641,22 @@ for a superadmin — and the summary counts that separately. An address that is
 somebody's secondary email is refused and listed with the reason (that address
 never signs anyone in), so invite the person by the address they sign in with.
 
+### Your event's invitations
+
+Your event's **Participants** section ends with an **Invitations** list: who you
+(and other organisers) invited to it by email, when, and whether each is
+**Waiting**, **Not delivered**, **Opted out of email**, **Joined** or
+**Cancelled**. An invitation that also names events you do not organise counts
+them without naming them. **Re-send** emails the invitation again, at most once
+every 10 minutes and never to an address that opted out; if the mail server
+does not take it, you are given its link to pass on only when everything the
+invitation names is yours. **Cancel** takes your event out of the invitation —
+one that names only your event can then no longer be used at all, while one
+naming other organisers' events stays open for theirs, so you never cancel
+another organiser's invitation. You cannot cancel one that also adds the person
+to a group you do not manage (ask an administrator), nor a joined one (remove
+the person instead), and neither door is offered in an event you compete in.
+
 ---
 
 ## Groups

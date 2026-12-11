@@ -13582,6 +13582,155 @@ paths:
               schema: { $ref: '#/components/schemas/ForbiddenWithCompetitorLock' }
         "415": { $ref: '#/components/responses/UnsupportedMediaType' }
 
+  /api/admin/competitions/{id}/invitations:
+    get:
+      tags: [Admin - Invitations]
+      summary: An event's invitations
+      security: [{ sessionAuth: [] }]
+      description: >-
+        The invitations naming this event, newest first, each with where it stands
+        FOR THIS EVENT: `waiting` (live, last mail delivered), `undelivered` (live,
+        last mail not delivered), `opted_out` (live, the address unsubscribed: no
+        mail is sent to it), `joined` (claimed) or `cancelled` (this event's part,
+        or the whole invitation). Invitations do not expire. Scoped (scope before
+        existence: a role scoped to its events is refused an event outside its
+        scope, existing or not, 403 `event_admin_out_of_scope`). A row is named by
+        `key`, the invitation's fingerprint (`if_` + 12 hex), never its id: the id
+        is the invitation's registration link, and no answer here carries it.
+        Another event the invitation names is listed by name only to a reader who
+        may open it; the rest are counted in `other_events_withheld`. `can_manage`
+        is false for a role without `participants.enrol` or for a competitor in the
+        event (the competitor lock), with `manage_refusal` saying why.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        default: { $ref: '#/components/responses/UnexpectedError' }
+        "500": { $ref: '#/components/responses/InternalError' }
+        "429": { $ref: '#/components/responses/TooManyRequests' }
+        "404": { $ref: '#/components/responses/EventNotFound' }
+        "403": { $ref: '#/components/responses/Forbidden' }
+        "401": { $ref: '#/components/responses/Unauthorized' }
+        "400": { $ref: '#/components/responses/QueryParamRepeated' }
+        "200":
+          description: The event's invitations.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: { type: boolean }
+                  can_manage: { type: boolean }
+                  manage_refusal: { type: string }
+                  resend_cooldown_ms: { type: integer, minimum: 0, maximum: 86400000 }
+                  invitations:
+                    type: array
+                    maxItems: 100000
+                    items:
+                      type: object
+                      properties:
+                        key: { type: string, description: "The invitation's fingerprint, the key of the two writes." }
+                        email: { type: string }
+                        invited_by: { type: string, nullable: true }
+                        sent_at: { type: string, format: date-time }
+                        last_sent_at: { type: string, format: date-time, nullable: true }
+                        joined_at: { type: string, format: date-time, nullable: true }
+                        cancelled_at: { type: string, format: date-time, nullable: true, description: "When the whole invitation was cancelled; null when only this event's part was (that time is on the event's History)." }
+                        status: { type: string, enum: [waiting, undelivered, opted_out, joined, cancelled] }
+                        other_events: { type: array, items: { type: string } }
+                        other_events_withheld: { type: integer, minimum: 0, maximum: 1000 }
+                        cancel_removes_whole: { type: boolean, description: "True when this event is the only one the invitation names: Cancel ends the whole invitation." }
+                        can_resend: { type: boolean }
+                        resend_refusal: { type: string }
+                        resend_after_ms: { type: integer, minimum: 0, maximum: 86400000 }
+                        can_cancel: { type: boolean }
+                        cancel_refusal: { type: string }
+  /api/admin/competitions/{id}/invitations/{key}/cancel:
+    post:
+      tags: [Admin - Invitations]
+      summary: Cancel an invitation for this event
+      security: [{ sessionAuth: [], csrfHeader: [] }]
+      description: >-
+        Takes this event out of the invitation. An invitation that names other
+        events stays live for them (this event is recorded in its cancelled
+        events), so an organiser never cancels another organiser's part. One that
+        names only this event is cancelled whole: every claim door (its
+        registration link, the sign-up's live-invitation lookup by address, the
+        sign-in claim of an existing account) refuses it from then on; for a role
+        scoped to its events that needs every group it names to be one they may
+        write, else 409 `invitation_groups_outside_scope`. A joined invitation is
+        refused 409 `invitation_already_claimed` (remove the participant instead);
+        a cancelled one answers `already_cancelled: true`. A re-invite racing the
+        cancel answers 409 `invitation_changed`. Scope before existence, then the
+        competitor lock (403 `competitor_cannot_edit`). Recorded on the event's
+        History as `invitation_cancelled` with the invitation's fingerprint.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: key, in: path, required: true, schema: { type: string, pattern: '^if_[0-9a-f]{12}$' } }
+      responses:
+        default: { $ref: '#/components/responses/UnexpectedError' }
+        "500": { $ref: '#/components/responses/InternalError' }
+        "429": { $ref: '#/components/responses/TooManyRequests' }
+        "415": { $ref: '#/components/responses/UnsupportedMediaType' }
+        "409": { description: "`invitation_already_claimed`, `invitation_groups_outside_scope` or `invitation_changed`." }
+        "404": { description: "The event (`Event not found`) or the invitation (`invitation_not_found`) does not exist for this event." }
+        "403": { $ref: '#/components/responses/CsrfRefused' }
+        "401": { $ref: '#/components/responses/Unauthorized' }
+        "400": { $ref: '#/components/responses/BadRequest' }
+        "200":
+          description: Cancelled.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: { type: boolean }
+                  cancelled: { type: string, enum: [invitation, this_event] }
+                  already_cancelled: { type: boolean }
+  /api/admin/competitions/{id}/invitations/{key}/resend:
+    post:
+      tags: [Admin - Invitations]
+      summary: Re-send an invitation
+      security: [{ sessionAuth: [], csrfHeader: [] }]
+      description: >-
+        Mails the live invitation again, the same mail and link as its first send.
+        An address that opted out is never mailed (`sent: false`, `reason:
+        "unsubscribed"`, nothing recorded or stamped). An invitation whose mail was
+        attempted less than ten minutes ago is refused 409
+        `invitation_resend_too_soon` with `retry_after_ms`; a send that fails lifts
+        that hold. `sent` is true when delivered, false when not, null with
+        `deferred: true` while the mail server has not answered after 10 seconds.
+        When it was not delivered the registration link comes back as `link` only
+        when every event the invitation names is the caller's (a role scoped to
+        its events) and every group it names is one they may write; otherwise
+        `linkWithheld: true`. A joined or cancelled invitation is refused 409
+        `invitation_not_live`. Scope before existence, then the competitor lock.
+        Recorded on the event's History as `invitation_resent`.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: key, in: path, required: true, schema: { type: string, pattern: '^if_[0-9a-f]{12}$' } }
+      responses:
+        default: { $ref: '#/components/responses/UnexpectedError' }
+        "500": { $ref: '#/components/responses/InternalError' }
+        "429": { $ref: '#/components/responses/TooManyRequests' }
+        "415": { $ref: '#/components/responses/UnsupportedMediaType' }
+        "409": { description: "`invitation_resend_too_soon` (with `retry_after_ms`) or `invitation_not_live`." }
+        "404": { description: "The event (`Event not found`) or the invitation (`invitation_not_found`) does not exist for this event." }
+        "403": { $ref: '#/components/responses/CsrfRefused' }
+        "401": { $ref: '#/components/responses/Unauthorized' }
+        "400": { $ref: '#/components/responses/BadRequest' }
+        "200":
+          description: What happened to the mail.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: { type: boolean }
+                  sent: { type: boolean, nullable: true }
+                  deferred: { type: boolean }
+                  reason: { type: string, enum: [unsubscribed, send_failed] }
+                  link: { type: string }
+                  linkWithheld: { type: boolean }
   /api/admin/submissions:
     get:
       tags: [Admin - Submissions]
