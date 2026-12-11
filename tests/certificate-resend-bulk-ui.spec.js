@@ -110,6 +110,14 @@ test("ticking rows, then Re-send email: asked first with the count, sends exactl
   await expect(bar.locator("[data-ic-sel-count]")).toHaveText("2 selected");
   const ids = await boxes.evaluateAll((els) => els.filter(e => /** @type {HTMLInputElement} */ (e).checked).map(e => /** @type {HTMLInputElement} */ (e).value));
   expect(ids).toHaveLength(2);
+  // Geometry (1440): each live row's actions sit on ONE line, not a stack of
+  // four, and every row stays short.
+  const rowGeo = await issued.locator("tbody tr").evaluateAll((trs) => trs.map((tr) => {
+    const tops = [...tr.querySelectorAll("td.ic-acts .btn")].map((b) => Math.round(b.getBoundingClientRect().top));
+    return { buttons: tops.length, lines: new Set(tops).size, h: Math.round(tr.getBoundingClientRect().height) };
+  }));
+  expect(rowGeo.length).toBe(3);
+  for (const g of rowGeo) { expect(g.buttons).toBe(4); expect(g.lines, JSON.stringify(rowGeo)).toBe(1); expect(g.h).toBeLessThan(110); }
   await appearanceSettled(page);
   await page.emulateMedia({ colorScheme: "light" });
   await shot(page, "issued-selection-1440-light.png");

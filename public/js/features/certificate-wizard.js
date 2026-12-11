@@ -694,7 +694,7 @@ export async function renderIssuedCertificates(box, { compId, readOnly = false }
       <td data-label="Score">${c.scoreLabel ? esc(c.scoreLabel) : c.score != null ? esc(String(c.score)) : (c.grade ? esc(c.grade.percent) : '—')}</td>
       ${showCode ? `<td data-label="Code"><code class="ic-code">${esc(c.code || '—')}</code></td>` : ''}
       <td data-label="Email" title="${esc((c.emailStatus && c.emailStatus.lastError) || '')}">${esc(mail)}</td>
-      <td class="ic-acts">${acts}</td></tr>`;
+      <td class="ic-acts"><div class="ic-acts-row">${acts}</div></td></tr>`;
   }).join('');
   const pickHead = canResend ? '<th scope="col" class="cb-cell" data-label=""><label class="cb-all"><input type="checkbox" data-ic-pick-all aria-label="Select all certificates shown"/><span class="cb-all-text">Select all</span></label></th>' : '';
   const selBar = canResend ? '<div class="selection-bar ic-selection-bar" style="display:none"><span data-ic-sel-count>0 selected</span><button type="button" class="btn sm" data-ic-bulk="selected">Re-send email</button><button type="button" class="btn sm secondary" data-ic-sel-clear>Clear selection</button></div>' : '';

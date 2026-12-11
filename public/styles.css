@@ -5326,7 +5326,8 @@ body.mcf #qa-playbar{display:none!important}
 .ic-tier-silver{background:var(--silver-strong);color:var(--on-silver)}
 .ic-tier-bronze{background:var(--bronze-strong);color:var(--on-bronze)}
 .ic-code{font-family:var(--font-mono);font-variant-ligatures:none;font-size:var(--fs-13)}
-.ic-acts{display:flex;gap:6px;flex-wrap:wrap}
+.ic-acts-row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+@media(min-width:1280px){.ic-acts-row{flex-wrap:nowrap}}
 .ic-revoked{color:var(--danger);font-weight:var(--fw-semibold)}
 .ic-why{flex-basis:100%;color:var(--muted);font-size:var(--fs-13)}
 .ic-row-revoked td{text-decoration:line-through;text-decoration-color:var(--muted)}
