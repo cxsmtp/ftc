@@ -938,8 +938,9 @@ export function renderAdminTasks(){
     if(!t.locked&&_mayEdit&&_permEdit)kebabActions+=`<button class="${editCls}" data-action="task-edit" data-task-id="${esc(t.id)}">${ICO.edit} Edit</button>`;
     // Stage B — SAVE TO BANK, on this event's own question: a NEW bank question
     // copied from it (routes/challenges.js). Offered where the route accepts it:
-    // not a quick question, not while competing, and only with the key readable.
-    if(t.owner_competition_id&&t.owner_competition_id===S.adminSelectedCompetitionId&&_permEdit&&!_competes&&!isQualifyingTask(t)&&t.can_see_answer!==false){
+    // not a quick question, not while competing, only with the key readable, and
+    // only on a question the caller may edit (the route's `taskEditDenied`).
+    if(t.owner_competition_id&&t.owner_competition_id===S.adminSelectedCompetitionId&&_permEdit&&_mayEdit&&!_competes&&!isQualifyingTask(t)&&t.can_see_answer!==false){
       kebabActions+=`<button data-action="task-save-to-bank" data-task-id="${esc(t.id)}">${ICO.save} Save to bank</button>`;
     }
     kebabActions+=_notMineNote;

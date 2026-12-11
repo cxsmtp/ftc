@@ -34,7 +34,7 @@ export const CERT_HELP_TIPS = {
     default: "The platform design applies to every event; an event's own design overrides it field by field. Saved changes reach certificates already issued the next time they are downloaded.",
     event_admin: "Only an administrator can change a design. You can preview each certificate and download the preview.",
   },
-  "cert.email": "Sent once per certificate when the event ends (a Program: when someone finishes). People who unsubscribed get no email but keep their certificate.",
+  "cert.email": "Sent once per certificate when the event ends (a Program: when someone finishes); people who unsubscribed get no email but keep their certificate. Switched off, nothing is issued on anybody's behalf, and switching it back on for an ended event issues and emails its certificates then.",
   "cert.linkedin": "The post the holder copies from the email's one-time share page. LinkedIn cannot create real @tags from a link, so the page asks them to pick Checkmarx and the organisers from LinkedIn's suggestions.",
 };
 
@@ -226,7 +226,7 @@ function _render(st) {
         ${_panel(st, 'show', 'What is shown', 'Logo, score, date, QR, ID and artwork', `<div class="cw-shows">${show}</div>`)}
         ${_panel(st, 'email', 'Congratulations email', 'Thank-you per certificate and the LinkedIn post', `<div class="cw-email">
           <p class="settings-hint">When the event ends, each holder is emailed their certificate as a PDF, with a download link, the verification code and a <strong>Copy my LinkedIn post</strong> button. <code>{event}</code> is the event's name and <code>{platform}</code> the platform's. <span data-help="cert.email" data-help-label="Congratulations email"></span></p>
-          <label class="checkbox-row cw-toggle"><input type="checkbox" data-sec="email" data-key="enabled"${_val(st, 'email', 'enabled') !== false ? ' checked' : ''}${dis}/><span>Email certificates to their holders</span></label>
+          <label class="checkbox-row cw-toggle"><input type="checkbox" data-sec="email" data-key="enabled"${_val(st, 'email', 'enabled') !== false ? ' checked' : ''}${dis}/><span>Issue and email certificates automatically when the event ends</span></label>
           <div class="form-group cw-field"><label for="cw-e-subject">Subject</label><input id="cw-e-subject" type="text" maxlength="120" data-sec="email" data-key="subject" value="${esc(String(_val(st, 'email', 'subject')))}"${dis}/></div>
           ${EMAIL_MESSAGE_FIELDS.map(([k, label]) => area(k, esc(label), 3, 600)).join('')}
           ${area('intro', 'Extra paragraph <span class="muted">(optional)</span>', 2, 500)}

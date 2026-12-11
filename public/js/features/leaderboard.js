@@ -4,7 +4,7 @@ import { S } from "../core/state.js";
 import { fetchTransientRetry, readBody, isProfileIncomplete, _origFetch } from "../core/api.js";
 import { setSafeHtml } from "../core/trusted-types.js";
 import { ejectToCompetitionPicker } from "./participant-tasks.js";
-import { avatarHtml, esc, fmtDt, solvedCell, _syncSortAria, earnsPlacement } from "../ui/format.js";
+import { avatarHtml, esc, fmtDt, solvedCell, _syncSortAria, earnsPlacement, currentCompetitionRow, staffSpectatorIn } from "../ui/format.js";
 import { ICO, medalTinted } from "../ui/icons.js";
 import { hideLoading, showLoading } from "../ui/loading.js";
 import { heldCertificateFor, heldCertificatePlace } from "./badge-share.js";
@@ -446,6 +446,19 @@ export async function loadLeaderboard(opts){
           </tr>
         </tbody></table>
       </div>`);
+  } else if (!me && !ended && !lateEntrantMe) {
+    // NOT ON THE BOARD YET, said in one line rather than left to a silent board:
+    // a live event's participant with no row (`me` null) is either watching as
+    // staff (staffSpectatorIn, the server's `competing`), or has not started
+    // their clock (an event that starts it at the first challenge, the row's
+    // clock_starts_at_first_open), or has not taken part yet.
+    const row = currentCompetitionRow();
+    const why = staffSpectatorIn(row)
+      ? 'You are watching this event as staff, so you are not on the leaderboard.'
+      : (row && row.clock_starts_at_first_open)
+        ? 'You are not on the leaderboard yet: you join it when you open your first challenge, which also starts your clock.'
+        : 'You are not on the leaderboard yet: you join it once you take part in a challenge.';
+    setSafeHtml(document.getElementById('lb-me-banner'), `<div class="lb-me-card"><p class="lb-me-absent" id="lb-me-absent">${esc(why)}</p></div>`);
   } else {
     setSafeHtml(document.getElementById('lb-me-banner'), '');
   }
@@ -663,7 +676,7 @@ function _renderParticipantOverallBoard(ob){
   setSafeHtml(section, `<div class="card">
     <h3 class="lb-group-title">Overall</h3>
     <p class="lb-group-hint">${ob.percent
-      ?'Everyone, from every session, ranked by the percentage of their own session’s points, so sessions with different questions compare fairly. Time breaks a tie.'
+      ?'Everyone, from every session, ranked by the percentage of their own session’s points, so sessions with different challenges compare fairly. Time breaks a tie.'
       :'Everyone, from every session, ranked by points. Time breaks a tie.'}</p>
     <table class="lb-table">
       <thead><tr>

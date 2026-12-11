@@ -223,6 +223,50 @@ test.describe("first-open solve clock", () => {
     } finally { await api.dispose(); }
   });
 
+  test("the question list carries only the card's bounded excerpt, never the full description; reading it starts nothing", async () => {
+    const { api, csrf } = await sa();
+    try {
+      const { comp } = await liveEvent(api, csrf, "booth", { n: 1 });
+      // A question whose words past the excerpt's bound, and whose code block,
+      // would give it away if the list carried them.
+      const tail = `TAILSECRET${uniq()}`;
+      const code = `CODESECRET${uniq()}`;
+      const opening = "Find the flaw in the order handler below &amp; explain it.";
+      const desc = `<p>${opening}</p><pre><code>app.get('/orders', ${code})</code></pre><p>${"padding words ".repeat(30)}${tail}</p>`;
+      const t = await api.post("/api/admin/tasks", { headers: H(csrf), data: {
+        title: `FO list ${uniq()}`, description: desc, difficulty: "easy", answer_type: "text", correct_answer: "win", status: "published" } });
+      expect(t.ok(), await t.text()).toBeTruthy();
+      const asg = await api.post(`/api/admin/tasks/${(await t.json()).id}/competitions`, { headers: H(csrf), data: { competitionIds: [comp.id] } });
+      expect(asg.ok(), await asg.text()).toBeTruthy();
+      const copyId = (await asg.json()).copies[0].task_id;
+      const p = await makeParticipant(api, csrf, `fol${uniq()}`);
+      await enrol(api, csrf, comp.id, p.id);
+      const s = await participantCtx(p.email, comp.id);
+      try {
+        const r = await s.api.get("/api/tasks");
+        const raw = await r.text();
+        expect(r.ok(), raw).toBeTruthy();
+        const row = JSON.parse(raw).find(x => x.id === copyId);
+        expect(row, "PRECONDITION: the question is listed").toBeTruthy();
+        expect("description" in row, "the list row has no description").toBe(false);
+        expect(row.excerpt.startsWith("Find the flaw in the order handler below & explain it."),
+          `the excerpt is the question's opening prose as text: ${row.excerpt}`).toBe(true);
+        expect([...row.excerpt].length, "the excerpt is bounded").toBeLessThanOrEqual(201);
+        expect(row.excerpt.endsWith("…"), "a cut excerpt says so").toBe(true);
+        // By value over the whole response: neither the words past the bound nor
+        // the code block are anywhere on the list's wire.
+        expect(raw).not.toContain(tail);
+        expect(raw).not.toContain(code);
+        expect(cu(comp.id, p.id).login_time, "reading the list starts no clock").toBeNull();
+        // CONTROL: the challenge's own read carries the whole question (and starts the clock).
+        const full = await (await s.api.get(`/api/tasks/${copyId}`)).json();
+        expect(full.description).toContain(tail);
+        expect(full.description).toContain(code);
+        expect(cu(comp.id, p.id).login_time, "the open starts the clock").toBeTruthy();
+      } finally { await s.api.dispose(); }
+    } finally { await api.dispose(); }
+  });
+
   test("a stored answer, or a hint, reached without an open starts the clock; a 404 open starts nothing", async () => {
     const { api, csrf } = await sa();
     try {

@@ -702,6 +702,7 @@ test.describe("Clone, from the workspace", () => {
     };
     const copy = await cloneVia(withIps, async (dlg) => {
       await expect(dlg.locator("[data-cxone-off-note]"), "CONTROL: an event on the platform's key says nothing about accounts").toHaveCount(0);
+      await expect(dlg.locator("[data-tpl-sessions-note]"), "CONTROL: an event with no sessions says nothing about them").toHaveCount(0);
     });
     const toast = page.locator("#toast-stack");
     await expect(toast).toContainText("Not carried over: trusted network IPs", { timeout: 15000 });
@@ -734,6 +735,7 @@ test.describe("Save as template, from the workspace", () => {
     test.setTimeout(120_000);
     const withKey = uniq("Tpl own key event");
     const plain = uniq("Tpl plain event");
+    const sessioned = uniq("Tpl sessions event");
     // A key the decoder accepts: an `iss` on an allowlisted IAM host.
     const fakeKey = `header.${Buffer.from(JSON.stringify({ iss: "https://iam.checkmarx.net/auth/realms/cxone_tpl_ui" })).toString("base64url")}.signature`;
     const { api: sa, csrf } = await apiLogin("superadmin");
@@ -745,6 +747,15 @@ test.describe("Save as template, from the workspace", () => {
         if (name !== withKey) continue;
         const k = await sa.put(`/api/admin/competitions/${(await r.json()).competition.id}/cxone`, { headers: H(csrf), data: { cxone_api_key: fakeKey, cxone_group_name: "" } });
         expect(k.ok(), `own key: ${await k.text()}`).toBeTruthy();
+      }
+      // A Competition with two sessions (the sessions arm below).
+      const start = Date.now() + 2 * 864e5;
+      const r = await sa.post("/api/admin/competitions", { headers: H(csrf), data: { name: sessioned, event_kind: "tournament", start_time: new Date(start).toISOString(), duration_minutes: 600 } });
+      expect(r.ok(), await r.text()).toBeTruthy();
+      const id = (await r.json()).competition.id;
+      for (const [n, off] of [["Morning", 0], ["Evening", 3_600_000]]) {
+        const ts = await sa.post(`/api/admin/competitions/${id}/timeslots`, { headers: H(csrf), data: { name: uniq(n), start_time: new Date(start + off).toISOString(), duration_minutes: 30 } });
+        expect(ts.ok(), await ts.text()).toBeTruthy();
       }
     } finally { await sa.dispose(); }
     const keyRow = (name) => dbGet("SELECT cxone_disabled d, cxone_api_key IS NOT NULL k FROM competitions WHERE name=?", name);
@@ -771,6 +782,7 @@ test.describe("Save as template, from the workspace", () => {
     await saveVia(plain, async (dlg) => {
       await expect(dlg.locator(".ws-dialog-lede").first(), "PRECONDITION: the dialog is drawn").toContainText("Keeps this event's type");
       await expect(dlg.locator("[data-cxone-off-note]"), "CONTROL: an event on the platform's key says nothing about accounts").toHaveCount(0);
+      await expect(dlg.locator("[data-tpl-sessions-note]"), "CONTROL: an event with no sessions says nothing about them").toHaveCount(0);
     });
     await expect(toastOf(plain), "CONTROL: its message names nothing it left behind").toHaveText(`Saved template “${plain}”.`, { timeout: 15000 });
 
@@ -781,6 +793,14 @@ test.describe("Save as template, from the workspace", () => {
     });
     await expect(toastOf(withKey), "the message says it after")
       .toHaveText(`Saved template “${withKey}”. Not carried over: Checkmarx One accounts (turned off: the event used its own Checkmarx One key, which is never copied).`, { timeout: 15000 });
+
+    // A Competition with sessions: what a template cannot hold is named before
+    // and after the press (the plain event above has none, its CONTROL).
+    const left = "its 2 sessions and the sessions each question was chosen for (a template has no sessions: add them to each event made from it)";
+    await saveVia(sessioned, async (dlg) => {
+      await expect(dlg.locator("[data-tpl-sessions-note]"), "the dialog names what it leaves behind").toHaveText(`Not kept: ${left}.`);
+    });
+    await expect(toastOf(sessioned), "the message says it after").toHaveText(`Saved template “${sessioned}”. Not kept: ${left}.`, { timeout: 15000 });
 
     const stored = (name) => JSON.parse(dbGet("SELECT settings s FROM event_templates WHERE name=?", name).s).cxone_disabled;
     expect(stored(withKey), "the template creates no accounts").toBe(true);

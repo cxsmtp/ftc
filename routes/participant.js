@@ -24,7 +24,7 @@ const { getParticipantScore, invalidateLeaderboardCache, invalidateLeaderboardCa
 const { log, sanitiseForLog } = require("../lib/log");
 const { _invalidateMeCache, getMeCached, setMeCached } = require("../lib/me-cache");
 const { invalidateAdminParticipantsCache } = require("../lib/participants-cache");
-const { sanitiseAvatar, validateAvatarDataUri, persistAvatar, deleteAvatarImage, escapeHtml, richTextHasContent } = require("../lib/sanitise");
+const { sanitiseAvatar, validateAvatarDataUri, persistAvatar, deleteAvatarImage, escapeHtml, richTextHasContent, taskListExcerpt } = require("../lib/sanitise");
 const { POINTS, HINT_DEDUCTION_RATE, taskGradingHash } = require("../lib/scoring");
 // v8.10.0 — the sealed answer. `sealedAnswerReadable` is the ONE predicate; the
 // answer-reveal branches in GET /api/tasks/:id are its main consumers here.
@@ -1953,7 +1953,11 @@ app.get("/api/tasks", requireParticipant, requireCompetitionContext, requirePart
   // Stage B — a question's TOPIC is its category (lib/topics.js); one with no
   // topic still reads its legacy `category:` tags.
   const _topicNames = topicNamesFor(db, tasks.map(t => t.id));
-  res.json(tasks.map(t => ({ ...t, categories: participantCategories(_topicNames.get(t.id), _catMap.get(t.id) || []), qualifying: tagsMakeQualifying(_catMap.get(t.id) || []), solved: solved.includes(t.id), out_of_attempts: outOfAttempts.has(t.id), hackathon_ended: mySlotEnded, competition_fully_ended: fullyEnded })));
+  // The list carries the card's EXCERPT, never the description: on a first-open
+  // clock the full text would let every question be read before its clock
+  // starts (lib/sanitise.js `taskListExcerpt`). Destructured off, not deleted
+  // after a spread, so a column added to the SELECT cannot bring it back.
+  res.json(tasks.map(({ description, ...t }) => ({ ...t, excerpt: taskListExcerpt(description), categories: participantCategories(_topicNames.get(t.id), _catMap.get(t.id) || []), qualifying: tagsMakeQualifying(_catMap.get(t.id) || []), solved: solved.includes(t.id), out_of_attempts: outOfAttempts.has(t.id), hackathon_ended: mySlotEnded, competition_fully_ended: fullyEnded })));
 });
 
 app.get("/api/tasks/:id", requireParticipant, requireCompetitionContext, requireParticipantInCompetition, _resolveEventTask, rateLimit(60_000, 120, "tasks-get"), (req, res) => {

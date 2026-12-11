@@ -13,7 +13,7 @@ import { COUNTRY_TZ, autoDetectCountryTz, updateTimezones, autoFillDialCode } fr
 import { _ackAdminAlert, _ackAdminAlertGlobal, startAdminAlertPoll } from "./../features/admin-alerts.js";
 import { _analyticsClosePicker, _analyticsParseLocalDate, _analyticsRowCharts, _analyticsScheduleRefetch, _analyticsState, _anEffectiveSort, _anSyncSortHeaders, _tagClearHandler, _tagModeHandler, _tagToggleHandler, exportAnalyticsCsv, renderAnalyticsFilterBar, renderAnalyticsTable } from "./../features/analytics-admin.js";
 import { _autoFillCityFromTz, leaveJoinedEvent, checkInvitation, confirmParticipantViewProfile, doLogin, doLogout, doRegister, openProfileCompletionGate, openProfileEditor, saveProfile, selectAvatar, toggleJobFunctionOther, updateProfileTimezones, signinCodeRedeem, signinCodeRestart, signinCodeResend, syncLoginEmailHint, loginCodeInstead, openSignInMethodDialog, saveSignInMethod, savePasswordPrompt, keepCodesPrompt, registerCancel, paintRegLocation, regLocationChange, paintCsrfBusy, _paintCodeCells } from "./../features/auth.js";
-import { _renderTaskFormAttachments, tfAddChoice, tfRemoveChoice, tfSetChoiceText, tfSetChoiceCorrect, tfSyncAnswerType, tfAddExtraAnswer, tfRemoveExtraAnswer, tfSetExtraAnswer, _closeAttachPicker, _deleteSavedAttachment, _deleteStagingAttachment, _openAttachPicker, _renameSavedAttachment, _renameStagingAttachment, _uploadAttachmentNow,  assignPickedTasks, challengeBulkAssignExecute, challengesBulkAssign, toggleAllChallenges, toggleChallengeSelection, closeTaskForm, closeTaskPreview, deleteAllFeedback, deleteFeedback, deleteTask, editTask, loadAdminTasks, openAddTasksToCompetition, openAssignTaskToComps, openAttemptGrant, openTaskForm, openTaskPickerForCompetition, publishTask, recalculateTaskScores, revealSealedAnswer, removeTaskFromComp, renderAdminTasks, restoreTaskVersion, saveTask, saveTaskCompAssignments, sortAdminTasks, toggleTaskDiffFilter, toggleTaskLock, toggleTaskStateFilter, toggleTaskStatusFilter, toggleTaskVisibility, updateAssignSaveBtn, updateTaskPickerCount, viewTaskAsParticipant } from "./../features/challenges-admin.js";
+import { _renderTaskFormAttachments, tfAddChoice, tfRemoveChoice, tfSetChoiceText, tfSetChoiceCorrect, tfSyncAnswerType, tfAddExtraAnswer, tfRemoveExtraAnswer, tfSetExtraAnswer, _closeAttachPicker, _deleteSavedAttachment, _deleteStagingAttachment, _openAttachPicker, _renameSavedAttachment, _renameStagingAttachment, _uploadAttachmentNow,  assignPickedTasks, challengeBulkAssignExecute, challengesBulkAssign, toggleAllChallenges, toggleChallengeSelection, closeTaskForm, closeTaskPreview, deleteAllFeedback, deleteFeedback, deleteTask, editTask, loadAdminTasks, openAddTasksToCompetition, openAssignTaskToComps, openAttemptGrant, openTaskForm, publishTask, recalculateTaskScores, revealSealedAnswer, removeTaskFromComp, renderAdminTasks, restoreTaskVersion, saveTask, saveTaskCompAssignments, sortAdminTasks, toggleTaskDiffFilter, toggleTaskLock, toggleTaskStateFilter, toggleTaskStatusFilter, toggleTaskVisibility, updateAssignSaveBtn, updateTaskPickerCount, viewTaskAsParticipant } from "./../features/challenges-admin.js";
 import { chooseTimeslot, COMP_CATEGORY_LABEL, compDisplayCategory, handleCompetitionsNav, loadMyCompetitions, pickCompetition, renderCompetitionPicker, requestReminder, selectCompetition, setCompFilter, setCompOtherFilter, showCompetitionsPage, showPendingPageForCompetition, showTimeslotPicker, startCompDataPoll, leaveCompetition } from "./../features/competition-picker.js";
 import { closeLateEntriesNow, compareCompsForPicker, compKindSelect, openNewEventPage, openCompetitionForm, compFormDeadlineChanged, compLbModeChanged, toggleNoDeadline, toggleLateEntry, toggleLateAuto, compFormLateDeadlineChanged, addCompFormSession, addCompTag, compFormDurChanged, compFormUpdateEndTime, compRegFieldChanged, deleteCompetition, editCompetition, endNow, loadAdminCompetitions, removeCompCxOne, removeCompTag, renderAdminCompetitions, renderScopeBanner, saveCompCxOne, saveCompetition, setAdminTimeslotScope, showCompetitionDelivery, sortCompetitions, startAdminCompPoll, startNow, toggleCompFilter, toggleCompKindFilter, toggleCompFormMode, toggleCxoneDisabled, updateSessionRemoveBtns } from "./../features/competitions-admin.js";
 import { executeConflictImport, exportCompetitionActivityCsv, exportParticipants, exportParticipantsCSV, exportTasks, importParticipantsFile, importTasksFile, onConflictResChange, proceedToConflictCheck, renderImportParticipantRows, setAllConflictResolutions, toggleAllImportParticipants, toggleImportParticipant } from "./../features/export-import.js";
@@ -25,10 +25,10 @@ import { loadLeaderboard, sortLeaderboard, sortLeaderboardGroup, sortLeaderboard
 import { openBadgeShare, copyBadgeLink, copyPostAndOpenLinkedIn, startProgramRetakeFlow } from "./../features/badge-share.js";
 import { exitImpersonation, impersonateParticipant, renderImpersonationBanner } from "./../features/impersonation.js";
 import { _endedPopupChannel, filterTasks, fireNavigatedAway, fitAnswerArea, handleStarKeydown, hoverStars, loadTasks, openTask, rearmOpenTask, refreshScore, renderTasks, resetStars, revealHint, setSolveFilter, submitAnswer, submitFeedback, tapChoice, tapChoiceToggled } from "./../features/participant-tasks.js";
-import { addGroup, addTag, adminEditProfile, approveUser, grantEventAdmin, revokeEventAdmin, blockUser, bulkApproveUsers, closeKebab, deleteParticipant, denyUser, inviteParticipantsForCompetition, loadAdminParticipants, openInviteDialog, quickInviteToCompetition, removeGroup, removeTag, renderParticipants, emailSignInCodeForUser, saveAdminProfile, setPStatusFilter, openRolesFor, sortParticipants, submitInvitations, toggleAllParticipants, toggleKebab, toggleParticipantSelection, uninviteFromCompetition, unlockUser, updateAdpTimezones, verifyUser, showParticipantCode, deskInvite } from "./../features/participants-admin.js";
+import { addGroup, addTag, adminEditProfile, approveUser, grantEventAdmin, revokeEventAdmin, blockUser, bulkApproveUsers, closeKebab, deleteParticipant, denyUser, loadAdminParticipants, openInviteDialog, quickInviteToCompetition, removeGroup, removeTag, renderParticipants, emailSignInCodeForUser, saveAdminProfile, setPStatusFilter, openRolesFor, sortParticipants, submitInvitations, toggleAllParticipants, toggleKebab, toggleParticipantSelection, uninviteFromCompetition, unlockUser, updateAdpTimezones, verifyUser, showParticipantCode, deskInvite } from "./../features/participants-admin.js";
 import { loadAdminLeaderboard, loadAdminRankingsTab, selectAdminRankingsComp, sortRankings, rankingsCopy, exportRankingsCsv, setRankingsHideIdentity, _rkToggleExpanded, _rkRerenderFromCache } from "./../features/rankings-admin.js";
 import { adminShowParticipant, adminShowChallenge, adminShowGroup } from "./../features/admin-crossnav.js";
-import { _copySelfEnrollLink, _copySelfEnrollCode, joinWithCode, openEventCodeDialog, eventCodeApply, eventCodeSignin, _downloadSelfEnrollQr, _renderJoinBanner, clearStoredJoin, enterAfterJoin, joinViaPendingToken, openSelfEnrollOverlay, regenerateSelfEnroll, rehydratePendingJoin, storePendingJoin } from "./../features/self-enroll.js";
+import { _copySelfEnrollLink, _copySelfEnrollCode, joinWithCode, openEventCodeDialog, eventCodeApply, eventCodeSignin, _downloadSelfEnrollQr, _renderJoinBanner, clearStoredJoin, enterAfterJoin, joinViaPendingToken, openSelfEnrollOverlay, regenerateSelfEnroll, rehydratePendingJoin, storePendingJoin, retryJoinPreview, showDeadJoinNote } from "./../features/self-enroll.js";
 import { _sessionMon, _sessionWarnLogoutNow, _sessionWarnStayLoggedIn, startSessionMonitor } from "./../features/session-monitor.js";
 import { endTimeslotNow, saveTimeslot, sessionFormDurChanged, sessionFormEndChanged, sessionFormUpdateEnd } from "./../features/sessions-admin.js";
 import { loadAdminLogs, _logsFirstPage, logsPageStep, logsPageLast, logsPageSize, loadPlatformName, removeCxOneSettings, removeUnsubscribedEmail, saveCxOneSettings, savePlatformName, saveRequireApproval, setAdminLogsStream, showLogDetails, sortAdminLogs, loadUnsubscribeList, _logsGoToPage, loadAdminSettings, loadCxoneWithdrawals, openCxoneWithdrawalsReview, retryCxoneWithdrawal, dismissCxoneWithdrawal, saveBreakglassUsername} from "./../features/settings-admin.js";
@@ -326,10 +326,6 @@ function boot() {
   registerAction('comp-edit',                (e, el) => editCompetition(el.dataset.compId));
 
   registerAction('comp-history',             (e, el) => showCompetitionHistory(el.dataset.compId));
-
-  registerAction('comp-assign-challenges',   (e, el) => openTaskPickerForCompetition(el.dataset.compId));
-
-  registerAction('comp-manage-participants', (e, el) => inviteParticipantsForCompetition(el.dataset.compId, el.dataset.compName));
 
   registerAction('comp-self-enroll',         (e, el) => openSelfEnrollOverlay(el.dataset.compId, el.dataset.compName));
 
@@ -1281,20 +1277,26 @@ function boot() {
             // competition's effective end; see features/self-enroll.js.
             storePendingJoin(_jt,S._pendingJoinComp);
           }
-          else{
-            // The link can't be previewed — self-enrollment isn't enabled yet, or
-            // the competition ended. Drop the token so registration doesn't submit
-            // a dead joinToken, but DON'T show a scary "invalid" toast or fall
-            // through to the sign-in page: an event visitor still lands on sign-up
-            // (S._arrivedViaJoin), they just won't be auto-enrolled.
-            // v7.22.8 — a 404 is the server's VERDICT (rotated / disabled /
-            // ended): purge a stored copy of THIS token (a different stored
-            // token stays — clicking a dead link B must not cost a valid A).
-            // Any other non-OK (429 on the shared venue-NAT preview bucket, a
-            // 5xx mid-deploy) is TRANSIENT: keep storage, or a blip would
-            // convert into a permanent loss of the recovery (the v7.16.4 rule).
+          else if(pr.status===404){
+            // A 404 is the server's VERDICT (rotated / disabled / ended): drop
+            // the token so registration doesn't submit a dead joinToken, purge a
+            // stored copy of THIS token (a different stored token stays —
+            // clicking a dead link B must not cost a valid A), and say so in one
+            // calm line on the sign-in card (showDeadJoinNote). The visitor still
+            // lands on the entry screen (S._arrivedViaJoin).
             S._pendingJoinToken='';S._pendingJoinComp=null;
-            if(pr.status===404)clearStoredJoin(_jt);
+            clearStoredJoin(_jt);
+            showDeadJoinNote(true);
+          }else{
+            // Any other non-OK (429 on the shared venue-NAT preview bucket, a 5xx
+            // mid-deploy) is TRANSIENT, not a verdict: KEEP the token in memory
+            // (so Continue's code request still names the event, and the server
+            // binds it from the token itself, never from this preview) and in
+            // storage (the returning-visitor recovery), and ask the preview again
+            // with back-off until it answers (retryJoinPreview), which then shows
+            // the event on the card. Dropping it here lost the scan for good.
+            storePendingJoin(_jt,null);
+            retryJoinPreview(_jt,pr.headers.get('Retry-After'));
           }
         }catch(_){
           // preview is best-effort; keep the token and try to join after auth.
@@ -1302,6 +1304,7 @@ function boot() {
           // supplied the real end): a venue-wifi flake on the link click must
           // not cost the returning-visitor recovery.
           storePendingJoin(_jt,null);
+          retryJoinPreview(_jt);
         }
         _renderJoinBanner();
       }

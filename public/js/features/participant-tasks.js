@@ -10,7 +10,7 @@ import { DIFF_PTS, ICO } from "../ui/icons.js";
 import { hideLoading, showLoading, showSkeletonCards } from "../ui/loading.js";
 import { showModal } from "../ui/modal.js";
 import { applyReveal, showMain } from "../ui/nav.js";
-import { highlightCodeElement, renderRich, stripHtml } from "../ui/richtext.js";
+import { highlightCodeElement, renderRich } from "../ui/richtext.js";
 import { showCongrats, showThanks, showToast } from "../ui/toast.js";
 import { renderCertificateCta } from "./badge-share.js";
 import { buildTapConfirm, choiceTapApplies, enterTapChrome, markChosen, markTried, prepareTapCard, refitTapCardIfPending, releaseTapChrome, renderTapCard, resetTapCard, setTapBusy, syncTapMulti, updateTapAttempts } from "./choice-tap.js";
@@ -458,6 +458,14 @@ export function handleCompetitionEnded(){
   // competition where the flag is off.
   const _curCompForCopy = (S.currentUser?.competitions||[]).find(c => c.id === S.currentCompetitionId);
   const _willRevealOnEnd = !!_curCompForCopy?.reveal_answers_on_end;
+  // An UNRANKED event (a Program: the wire policy's ranking_enabled) has no
+  // leaderboard to send anyone to — its Leaderboard tab is inactive — so its
+  // dialogs point at the Challenges page, where its certificate card lives. A
+  // ranked event keeps View Leaderboard, where its certificate card is.
+  const _rankedEnd = policyOrDefault((currentCompetitionRow()||_curCompForCopy)?.policy||S.currentCompPolicy).ranking_enabled!==false;
+  const _endGo = _rankedEnd
+    ? { confirmText:'View Leaderboard', page:'leaderboard-page' }
+    : { confirmText:'View challenges', page:'tasks-page' };
 
   // For multi-slot: check if competition is fully ended or just this timeslot
   if(S._currentTimeslots.length>0&&!S._competitionFullyEnded){
@@ -478,17 +486,18 @@ export function handleCompetitionEnded(){
       // read-only tier, and the resulting 403 modal would clobber the ended
       // dialog this function opens on the very next statement.
       if(!S.impersonation)fetch('/api/dismiss-ended',{method:'POST',headers:csrfHeaders()}).catch(e=>console.warn('Ended notice dismissal not recorded',e));
+      const _stillCan = _rankedEnd ? 'You can still view the leaderboard.' : 'You can still read your challenges.';
       const _sessionMsg = _willRevealOnEnd
-        ? `<strong>Your session has ended.</strong><br><br>Answers and explanations will be revealed once all sessions of <strong>${esc(S.currentCompName)}</strong> are complete.<br><br>You can still view the leaderboard.`
-        : `<strong>Your session has ended.</strong><br><br>Thank you for participating in <strong>${esc(S.currentCompName)}</strong>. You can still view the leaderboard.`;
+        ? `<strong>Your session has ended.</strong><br><br>Answers and explanations will be revealed once all sessions of <strong>${esc(S.currentCompName)}</strong> are complete.<br><br>${_stillCan}`
+        : `<strong>Your session has ended.</strong><br><br>Thank you for participating in <strong>${esc(S.currentCompName)}</strong>. ${_stillCan}`;
       // v7.12.4 — the ended popup is a full-screen modal that covers the nav, so a bare
       // "OK" left the participant on the tasks page having to hunt for the (covered)
       // Leaderboard tab. Offer a primary "View Leaderboard" that routes straight there.
       showModal({
         title:'Session Ended',
         message:_sessionMsg,
-        confirmText:'View Leaderboard',confirmClass:'',cancelText:'Close'
-      }).then(go=>{ if(go) showMain('leaderboard-page'); });
+        confirmText:_endGo.confirmText,confirmClass:'',cancelText:'Close'
+      }).then(go=>{ if(go) showMain(_endGo.page); });
     }
     // Poll for full competition end — extracted + named so the recovery
     // branch is testable (see window._pollWaitingForAllSlots exposure).
@@ -509,7 +518,10 @@ export function handleCompetitionEnded(){
       // v7.12.4 — route the participant straight to the leaderboard (where the
       // LinkedIn share-badge CTA lives) instead of stranding them behind the
       // nav-covering modal on the tasks page.
-      showModal({title:'Event Ended',message:`<strong>${esc(S.currentCompName)}</strong> has ended.<br><br>You can view the leaderboard and, if you took part, share a badge on LinkedIn.`,confirmText:'View Leaderboard',confirmClass:'',cancelText:'Close'}).then(go=>{ if(go) showMain('leaderboard-page'); });
+      const _endedMsg = _rankedEnd
+        ? `<strong>${esc(S.currentCompName)}</strong> has ended.<br><br>You can view the leaderboard and, if you took part, get your certificate there and share it on LinkedIn.`
+        : `<strong>${esc(S.currentCompName)}</strong> has ended.<br><br>Your challenges stay open to read, and if you earned a certificate you can get it on the Challenges page.`;
+      showModal({title:'Event Ended',message:_endedMsg,confirmText:_endGo.confirmText,confirmClass:'',cancelText:'Close'}).then(go=>{ if(go) showMain(_endGo.page); });
     }
   }
 }
@@ -724,13 +736,13 @@ function _taskMatchesQuery(t,q){
   return hay.includes(q);
 }
 
-// A card's excerpt is the question's PROSE: a code block is the challenge's
-// evidence, not its summary, and stripped to text it read as a run of
-// punctuation ("app.get('/orders', async (req, res) => {…"). Inline code stays,
-// as it is part of a sentence.
-export function _cardExcerpt(desc){
-  const prose=String(desc||'').replace(/<pre\b[\s\S]*?<\/pre>/gi,' ');
-  return stripHtml(prose).replace(/\s+/g,' ').trim();
+// A card's excerpt is the question's PROSE, made by the SERVER (`excerpt` on
+// GET /api/tasks, lib/sanitise.js `taskListExcerpt`): plain text, code blocks
+// dropped, bounded. The list never carries the full description, as on a
+// first-open clock that would let every question be read before its clock
+// starts; the challenge's own read carries it.
+export function _cardExcerpt(t){
+  return String((t&&t.excerpt)||'').replace(/\s+/g,' ').trim();
 }
 
 export function renderTasks(diff){
@@ -778,7 +790,7 @@ export function renderTasks(diff){
       </div>
       <h3><button type="button" class="card-open" aria-label="${srLabel}">${esc(t.title)}</button></h3>
       ${renderCategories(_cats,{cls:'on-card'})}
-      <p>${esc(_cardExcerpt(t.description))}</p>
+      <p>${esc(_cardExcerpt(t))}</p>
     </div>`;}).join(''));
   // v7.20.11 — say how many, and say WHY the list is short.
   //

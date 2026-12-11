@@ -6,6 +6,31 @@ differently and what visible breakage was fixed. A version that changed nothing
 you or a participant would notice is not listed, so the version in the header
 is sometimes newer than the top entry.
 
+## 9.3.1 — 10 December 2026
+
+### New and changed
+
+- **HTTPS from the installer.** For operators: the server installer can set up an HTTPS front for you, with a real certificate for a domain name, and refuses an address sign-in could not work on.
+- **The app runs as its own user.** For operators: on a server set up with the installer, only an administrator of the machine can read the app's data and the admin password.
+- **Pause automatic updates.** For operators: updates can be switched off or paused around an event, since each one restarts the app and signs everyone out.
+- **Backups kept by age.** For operators: backups are kept for 14 days, and the newest 7 are always kept.
+- **Certificates issue when switched on later.** For organisers: turning on the certificate switch, or removing the dry-run tag, after an event has ended now issues its certificates.
+- **Export one person's data.** For organisers: a person's profile card has an Export data button for a data request.
+- **Rankings files carry percentages.** For organisers: the rankings file has Percent and Max Points columns, filled on a board ranked by percentage.
+- **A dead event link says so.** For participants: a closed join link or QR code says it is no longer open instead of saying nothing.
+- **Sign out from the profile form.** For participants: the form asking for missing profile details now has a Sign out button.
+
+### Fixed
+
+- **A busy venue no longer loses a QR scan.** For participants: when the network is busy, the event a scanned code points to is kept and looked up again, so signing up still joins it.
+- **Deleting a session cannot change one that started.** For organisers: deleting a session is refused if it would add questions to a session that has already started or ended.
+- **Challenge text stays on the clock.** For participants: the challenge list no longer carries each challenge's full text, so it can only be read once the clock has started.
+- **The right next step after an event.** For learners: a Program's end message points to the challenges and your certificate, not to a leaderboard it does not have.
+- **Missing from the leaderboard is explained.** For participants: someone not on the board yet is told why, for example that their clock starts at their first challenge.
+- **Restarts no longer hang.** For operators: a spare open connection no longer holds up a restart until it is forced.
+- **Headings land under the header on phones.** For organisers: moving to another section from a scrolled page puts its heading just under the header.
+- **Mail password stays with its connection.** For superadmins: a saved mail password is reused only with the same server, user, port and security setting.
+
 ## 9.3.0 — 10 December 2026
 
 ### New and changed

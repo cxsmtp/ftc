@@ -231,6 +231,7 @@ test.describe("Program grades — certificate and Try again", () => {
     expect(st.grade, "100 − 30 − 10 = 60 of 100").toMatchObject({ points: 60, max: 100, permille: 600, band: "satisfactory", passed: true, percent: "60%" });
     expect(st.finished).toBe(true);
     expect(st.canRetake, "a pass is not taken again").toBe(false);
+    expect(st.retakeRefused, "and the list says why, in the route's words").toEqual({ code: "program_passed", message: "You passed this program, so there is nothing to take again." });
     const m = await mint(L, comp.id);
     expect(m.status, JSON.stringify(m.body)).toBe(200);
     expect(m.body.grade, "the mint answer names the grade").toMatchObject({ band: "satisfactory", label: "Satisfactory", percent: "60%" });
@@ -267,6 +268,7 @@ test.describe("Program grades — certificate and Try again", () => {
     expect(st.grade, "55%: try again").toMatchObject({ points: 55, permille: 550, band: "try_again", passed: false });
     expect(st.finished).toBe(true);
     expect(st.canRetake).toBe(true);
+    expect(st.retakeRefused, "no refusal where Try again is open").toBeNull();
     const m = await mint(L, comp.id);
     expect(m.status).toBe(403);
     expect(m.body.code).toBe("grade_below_pass");
@@ -413,6 +415,54 @@ test.describe("Program grades — certificate and Try again", () => {
     expect(m.body.grade).toMatchObject({ band: "good", percent: "72.5%" });
   });
 
+  test("the organisers' grades list (built in one batch) says, learner by learner, exactly what each learner's own standing says", async () => {
+    // Four learners in four states: not started, unfinished, passed with
+    // penalties, failed. Each list row is compared by value with that learner's
+    // own standing (`programStanding`, read through GET /api/me/certificates),
+    // the per-learner rule the list used to call once a row.
+    const N = await makeLearner(), U = await makeLearner(), P = await makeLearner(), F = await makeLearner();
+    const { comp, tasks } = await makeEvent("program", ["easy", "medium"], [N, U, P, F]);
+    await answer(U, comp.id, tasks[0].id, tasks[0].answer);                       // 50 of 150, unfinished
+    await hint(P, comp.id, tasks[1].id);                                           // −30
+    await answer(P, comp.id, tasks[0].id, tasks[0].answer);
+    await answer(P, comp.id, tasks[1].id, tasks[1].answer);                       // 120: 80%
+    await hint(F, comp.id, tasks[1].id);                                           // −30
+    await wrongs(F, comp.id, tasks[1].id, 7);                                      // −35
+    await answer(F, comp.id, tasks[0].id, tasks[0].answer);
+    await answer(F, comp.id, tasks[1].id, tasks[1].answer);                       // 85: 56.6%, under 60
+    const gd = await (await sa.get(`/api/admin/competitions/${comp.id}/grades`)).json();
+    expect(gd.rows.map(r => r.userId).sort()).toEqual([N.id, U.id, P.id, F.id].sort());
+    expect(gd.rows.find(r => r.userId === F.id).grade, "PRECONDITION: F failed").toMatchObject({ points: 85, passed: false });
+    expect(gd.rows.find(r => r.userId === P.id).grade).toMatchObject({ points: 120, band: "very_good", passed: true });
+    for (const L of [N, U, P, F]) {
+      const st = await standing(L, comp.id);
+      const row = gd.rows.find(r => r.userId === L.id);
+      const pick = (g) => g ? { points: g.points, max: g.max, permille: g.permille, band: g.band, passed: g.passed } : null;
+      expect({ finished: row.finished, attempt: row.attempt, grade: pick(row.grade) }, `the list agrees with ${L.id}'s own standing`)
+        .toEqual({ finished: st.finished, attempt: st.attempt, grade: pick(st.grade) });
+    }
+    expect(gd.rows.find(r => r.userId === U.id)).toMatchObject({ finished: false, attempt: 1, previousAttempts: 0 });
+  });
+
+  test("the grades list counts closed attempts: after Try again its attempt and previous attempts are the learner's own", async () => {
+    const R = await makeLearner(), C = await makeLearner();
+    const { comp, tasks } = await makeEvent("program", ["easy"], [R, C]);
+    await hint(R, comp.id, tasks[0].id);                 // −15
+    await wrongs(R, comp.id, tasks[0].id, 3);           // −15
+    await answer(R, comp.id, tasks[0].id, tasks[0].answer); // 20 of 50: 40%
+    const r = await retake(R, comp.id);
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    const gd = await (await sa.get(`/api/admin/competitions/${comp.id}/grades`)).json();
+    for (const L of [R, C]) {
+      const st = await standing(L, comp.id);
+      const row = gd.rows.find(x => x.userId === L.id);
+      expect({ finished: row.finished, attempt: row.attempt, points: row.grade && row.grade.points },
+        `the list agrees with ${L.id}'s own standing`).toEqual({ finished: st.finished, attempt: st.attempt, points: st.grade && st.grade.points });
+    }
+    expect(gd.rows.find(x => x.userId === R.id)).toMatchObject({ attempt: 2, previousAttempts: 1, finished: false });
+    expect(gd.rows.find(x => x.userId === C.id), "CONTROL: a learner who never tried again").toMatchObject({ attempt: 1, previousAttempts: 0 });
+  });
+
   test("the organisers' grades list is scoped: an event admin reads their own Program's, never another's (control: the superadmin reads both)", async () => {
     const A = await makeLearner(), B = await makeLearner(), EA = await makeLearner();
     const { comp: mine } = await makeEvent("program", ["easy"], [A]);
@@ -461,6 +511,7 @@ test.describe("Program grades — certificate and Try again", () => {
     expect(r.status).toBe(409);
     expect(r.body.code).toBe("program_not_live");
     expect((await standing(L, comp.id)).canRetake, "the offer follows the route").toBe(false);
+    expect((await standing(L, comp.id)).retakeRefused, "the refusal the route gives").toEqual({ code: "program_not_live", message: "This program is not running, so it cannot be taken again." });
     expect(sql(db => db.prepare("SELECT COUNT(*) AS c FROM program_attempts WHERE user_id=?").get(L.id).c)).toBe(0);
   });
 });

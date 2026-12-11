@@ -869,6 +869,12 @@ test.describe("v8.7.0 — the event-admin tier in the browser", () => {
     // which is not true — only unknowable to them.
     await eventAdminLogin(page, world);
     await clickTab(page, "Challenges");
+    // The dialog reads the question from the list's model: wait for the list's
+    // read to land, or on a loaded machine it opens before the model holds the
+    // question and stops at "no longer in the list" (CLAUDE.md: poll the admin
+    // model; clickTab's row wait is met by the skeleton rows).
+    await expect.poll(() => page.evaluate(id => (window.S.adminTasksData || []).some(t => t.id === id), sharedOwnTask.id),
+      { message: "PRECONDITION: the question list holds the question", timeout: 15000 }).toBe(true);
     await page.evaluate(id => window.openAttemptGrant(id), sharedOwnTask.id);
     // The empty state renders TWO notes — the answer, then a standing paragraph
     // naming where a limit is set — so scope to the first rather than matching

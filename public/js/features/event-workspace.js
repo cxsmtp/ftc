@@ -2424,11 +2424,21 @@ export function notCarriedSummary(forced, sessions) {
   return parts.length ? ` Not carried over: ${parts.join('; ')}.` : '';
 }
 
+// A template records no sessions (a single schedule), so a sessioned event's
+// sessions, and the sessions each question was chosen for, are left behind.
+// Said in the dialog before the press and in the message after it.
+function _tplSessionsLeft(c) {
+  const n = (c.timeslots || []).length;
+  return n ? `its ${n === 1 ? 'session' : `${n} sessions`} and the sessions each question was chosen for (a template has no sessions: add them to each event made from it)` : '';
+}
+
 export function wsSaveTemplate() {
   const c = _comp();
   if (!c) return;
+  const sessionsLeft = _tplSessionsLeft(c);
   _formDialog('ws-tpl-dialog', 'Save as template', `
     <p class="ws-dialog-lede">Keeps this event's type, settings, tags and questions so anyone can spin up the same event in a minute. People, scores and dates are not kept.</p>
+    ${sessionsLeft ? `<p class="settings-hint" data-tpl-sessions-note>Not kept: ${esc(sessionsLeft)}.</p>` : ''}
     ${_ownKeyAccountsOffNote(c, 'template')}
     <div class="form-group"><label for="ws-tpl-name">Template name</label><input id="ws-tpl-name" type="text" maxlength="120" required value="${esc(c.name.slice(0, 120))}"/></div>
     <div class="form-group"><label for="ws-tpl-desc">Description <span class="muted">(optional)</span></label><textarea id="ws-tpl-desc" rows="2" maxlength="500"></textarea></div>`,
@@ -2442,6 +2452,7 @@ export function wsSaveTemplate() {
     close();
     const left = Array.isArray(d.skipped_challenges) ? d.skipped_challenges : [];
     const notCarried = notCarriedSummary(d.forced_settings);
-    showToast(`Saved template “${name}”.${skippedSummary(left)}${notCarried}`, left.length || notCarried ? 'info' : 'success');
+    const sessionsNote = sessionsLeft ? ` Not kept: ${sessionsLeft}.` : '';
+    showToast(`Saved template “${name}”.${skippedSummary(left)}${notCarried}${sessionsNote}`, left.length || notCarried || sessionsNote ? 'info' : 'success');
   });
 }

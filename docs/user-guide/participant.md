@@ -65,7 +65,9 @@ again with a code.
 > **Complete Your Profile.** If any required detail is missing, a message
 > asks you to fill it in the next time you sign in, however you sign in, and
 > you can't use the app until it's complete. It stays up until every
-> required field is filled.
+> required field is filled. Its only other button is **Sign out**, for when you
+> cannot fill it in now (or this is not your account): it signs you out, and
+> the message is back at your next sign-in.
 
 **Different events can ask for different things.** A stand at a conference may
 want nothing more than the basics; somewhere else you may be asked for a phone
@@ -95,6 +97,13 @@ instead of inviting everyone individually:
    replaces it, or the event stops taking people, you still sign in (or sign
    up, and the sign-up tells you so), without joining the event; an invitation
    you were sent still counts.
+
+**If the event does not show on the card at first** (many people scanning at
+once can make the site ask you to wait a moment), carry on anyway: the site
+keeps the link, shows the event as soon as it can, and the code it emails you
+still joins you to that event. **"This event link is no longer open"** means the
+organiser has switched the link off or replaced it, or the event is over: you
+can still sign in or sign up, but ask the organiser for a new link to join.
 
 Got interrupted half-way? As long as you come back in the same browser before
 the event ends (or, at a stand still taking late entries, before late entry
@@ -491,11 +500,11 @@ keeps itself up to date: about every 15 seconds while you are using the page,
 less often while it sits idle (on an open challenge the play bar shows it
 instead, so the page says it once). When the clock runs out the countdown is
 replaced by the event's name and *Ended*.
-
 ![Challenges grid](../screenshots/participant/04-tasks-list.png)
 
-Each card shows difficulty (Easy / Medium / Hard), points, and a short
-description. Solved ones get a green checkmark. Click a card to open it.
+Each card shows difficulty (Easy / Medium / Hard), points, and the opening
+words of the question; the whole question is on the challenge itself. Solved
+ones get a green checkmark. Click a card to open it.
 
 **A challenge fills the screen**, on a phone and on a laptop alike. Along the top
 runs the **play bar**: which challenge you are on (**Challenge 3 / 8**) with a
@@ -754,7 +763,10 @@ Click **Leaderboard** for live rankings.
 Ranking is by **score** (highest first), then by **finish time** (faster
 first) among ties. Your time is measured from **when your clock started** —
 see *When your clock starts* below. The top three stand on a **podium**, and the table below
-starts at rank 4. Your own row is highlighted, and the board updates by itself:
+starts at rank 4. Your own row is highlighted (while you are not on the board
+yet, a line below it says why: on an event that starts your clock at your first
+challenge you join the board when you open one, and staff who are not competing
+are never on it), and the board updates by itself:
 soon after a score on it changes, and at least once a minute. When the event
 ends, an open board turns into the **Final standings** by itself within a
 minute, usually much sooner. Once the event has ended, each podium place with
@@ -768,8 +780,9 @@ It shows the **top 20**. If you're outside it, your position appears in a
 separate "Your placement" card below the table — so you always see where you
 stand without scrolling.
 
-A green **All Solved** badge in the last column marks everyone who has finished
-every challenge.
+A green **All Solved** badge in the last column marks everyone who has solved
+every challenge. Your time stops only then: running out of attempts on a
+challenge does not stop it.
 
 **Sorting.** Click any column heading — place, player, score, time to solve, or
 all solved — to reorder the board; click the same heading again to reverse it.
@@ -877,6 +890,10 @@ organiser.
 instead** and sign in with the code. For ten minutes after that, **Current
 password** is not needed: type the new password twice and press **Save**. After
 ten minutes, sign out and sign in with a code again.
+
+**Erasing your account.** To have your account and your data erased, ask the
+organiser of your event (or the platform's administrators): they can delete it
+for you.
 
 ---
 
@@ -1080,11 +1097,16 @@ and offers **Try again**.
 
 **Try again** starts every challenge afresh and counts your grade again from
 zero; this is attempt 2 (then 3, and so on), and the page tells you what your
-last attempt ended on. Your earlier answers are kept in your history, not
-deleted, and your answers to Quick questions stay as they are. You can try again
+last attempt ended on. Your earlier answers are not deleted: the organisers keep
+a record of them, and your answers to Quick questions stay as they are. You can try again
 only while the Program is running, and only while your grade is under 60%: once
 you have passed, your certificate is issued with that grade and there is nothing
-to take again.
+to take again. When **Try again** is not on offer, the card says why (for
+example, the Program is no longer running) rather than suggesting you try again.
+
+When a Program ends while you are in it, the notice points you to your
+**Challenges**, where your certificate (if you earned one) is offered; a
+competition's or booth event's notice points you to its **Leaderboard** instead.
 
 For a competition or a booth event, open the **Leaderboard** for the finished
 event: if you're eligible, a **Your certificate** card appears with a small
@@ -1136,8 +1158,10 @@ have pressed **Share on LinkedIn** or **Copy post & open LinkedIn** at least onc
 (or used the email's one-time post page) — so copy the link after sharing, not
 before. This is true of every certificate, whichever kind of event
 it came from. Once you do share, the page names you and is built to be found by
-search engines and link previews, which is the point of it. Certificates created
-before this rule existed keep the page they already had.
+search engines and link previews, which is the point of it. **Sharing is for
+good:** once published, the page stays public and you cannot unpublish it
+yourself; only the organisers can take it down, by revoking the certificate.
+Certificates created before this rule existed keep the page they already had.
 
 **Your certificate has a code, and anyone can check it.** A certificate carries
 a 12-character code — for example `ABCD-EFGH-JKMN`. It is **printed along the

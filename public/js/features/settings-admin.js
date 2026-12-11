@@ -1233,7 +1233,9 @@ function _renderSmtpCard(d){
     // Plain text, escaped once where the list is drawn.
     rows.push(['Server',`${u.host}:${u.port}`,src]);
     rows.push(['Security',(_SMTP_SECURITY[u.security]||String(u.security))+(u.security==='starttls'&&d.plaintext_allowed?' — not required on this server (SMTP_ALLOW_PLAINTEXT)':''),src]);
-    rows.push(['Username',u.username?String(u.username):'None (no sign-in to the server)',src]);
+    // The username reaches only a reader who may change the relay (ops.smtp);
+    // anyone else is told whether one is set.
+    rows.push(['Username',typeof u.username==='string'?(u.username?String(u.username):'None (no sign-in to the server)'):(u.username_set?'Set (shown to superadmins only)':'None (no sign-in to the server)'),src]);
     rows.push(['Password',u.password_set?'Set (never shown)':'Not set',src]);
     rows.push(['Sender address',String(u.sender),u.sender_source]);
   }
@@ -1262,7 +1264,7 @@ function _renderSmtpCard(d){
   // lost password is one field), else from the one in force.
   const f=d.saved||u||{host:'',port:587,security:'starttls',username:'',sender:''};
   const savedPw=d.saved?d.saved.password_set&&!d.password_unreadable:(u&&u.password_set);
-  const pwHint=savedPw?'Leave empty to keep the current password (same host and username only).':'Needed when the server asks for a username.';
+  const pwHint=savedPw?'Leave empty to keep the current password (same host, username, port and security only).':'Needed when the server asks for a username.';
   // The form sits behind a disclosure (the facts above are what most visits
   // need), open while a saved password must be entered again.
   h+=`<details class="comp-form-advanced smtp-change" id="smtp-change"${d.password_unreadable?' open':''}>

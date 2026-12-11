@@ -279,14 +279,15 @@ section without touching the bank or any other event. A later change to the bank
 question does not reach your event's copy. **+ New question** inside the event
 makes a question that belongs to the event from the start. Your event's own
 questions cannot be added to another event; add the bank question instead — or
-press **Save to bank** in an event question's menu, which copies it into the bank
-as a new bank question of yours (later changes to either do not reach the other).
+press **Save to bank** in an event question's menu (on a question you may edit),
+which copies it into the bank as a new bank question of yours (later changes to either do not reach the other).
 
 The bank is organised by **topic**: filter by one with the **Topic** box, and
 file a question under one in its editor's **Topic and sharing** row (**+ New
 topic** makes one). Participants see a question's topic as its category. You can
 rename or delete topics you made yourself (a topic still holding questions must
-be emptied first); an administrator manages the rest. Questions no longer show
+be emptied first, and one holding a question somebody else made cannot be
+renamed by you); an administrator manages the rest. Questions no longer show
 tags.
 
 ### What you can see
@@ -753,8 +754,9 @@ its activity already says it failed).
 
 They are all in the event's workspace: **⋯ → Export everything** and **⋯ →
 Clone**, and **New event** in the sidebar (pick a template, then **Create
-event** in its quick spin). The person export is an API route (see the API
-reference). While you compete in an event, **Export everything** and **Clone**
+event** in its quick spin). The person export is **Export data** on a
+participant's profile card in **People** (for a participant in one of your
+events). While you compete in an event, **Export everything** and **Clone**
 are refused to you there; **Export Activity** stays, with the other reads (a
 fellow competitor's person export among them: that event's questions are all
 sealed, so their answers stay withheld), and its Overview keeps only the live

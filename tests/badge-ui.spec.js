@@ -98,6 +98,9 @@ test("top-3 finisher sees the share CTA and can open the LinkedIn share modal", 
   const note = page.locator("#modal-overlay .badge-claim-note", { hasText: "Downloading is private" });
   await expect(note, "the publication note is shown on a Competition certificate too").toBeVisible();
   await expect(note).toContainText("Nothing is published until you press Share");
+  // There is no unpublish: the note says sharing is for good, and who can undo it.
+  await expect(note).toContainText("Sharing is for good");
+  await expect(note).toContainText("you cannot unpublish it; only the organisers can take it down, by revoking the certificate");
 
   // #12 (a11y) — the secondary Copy / Download affordances meet the 44px target.
   // Wait for each to be visible AND poll its measured height: boundingBox()
@@ -251,6 +254,10 @@ test("participation attempter: the ended popup routes to the leaderboard where t
   const confirm = page.locator("#modal-confirm-btn");
   await expect(confirm).toBeVisible({ timeout: 10000 });
   await expect(confirm).toHaveText(/View Leaderboard/i);
+  // A ranked event's notice names a certificate, never a "badge" (control for
+  // the unranked notice in tests/program-grades-ui.spec.js).
+  await expect(page.locator("#modal-overlay")).toContainText("get your certificate there");
+  await expect(page.locator("#modal-overlay")).not.toContainText("badge");
   await confirm.click();
 
   // Lands on the leaderboard with the PARTICIPATION CTA (took-part copy, no placement).

@@ -285,7 +285,7 @@ A superadmin can save the mail server in **Settings → Email (SMTP)**: host, po
 
 - **Saved settings replace the environment's as a whole** (`SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `EMAIL_FROM`), never field by field, and take effect at once with no restart: mail already being sent finishes on the old server. **Remove saved settings** goes back to the environment, and is refused while the environment names no relay. `SMTP_ALLOW_PLAINTEXT` and the pool sizes stay environment-only.
 - **Test with these values** sends one message through the values in the form before they are saved.
-- **The password is stored encrypted** (AES-256-GCM) under a key in `DATA_DIR/.smtp-key` (mode 0600), and never shown or logged. Leaving the password box empty keeps the password in force only for the same host and username, so a saved password is never sent to another server. The first save with the box empty copies the environment's `SMTP_PASS` into the app (encrypted), after which the variable, or the Podman secret it comes from, can be removed.
+- **The password is stored encrypted** (AES-256-GCM) under a key in `DATA_DIR/.smtp-key` (mode 0600), and never shown or logged. Leaving the password box empty keeps the password in force only for the same host, username, port and security mode, so a saved password is never sent to another server. The first save with the box empty copies the environment's `SMTP_PASS` into the app (encrypted), after which the variable, or the Podman secret it comes from, can be removed.
 - **The key is not in backups** (a backup holding both the key and the database would hold the password). After a restore, or a move to another server, the saved password cannot be read: mail goes through the environment's relay meanwhile if `SMTP_HOST` is set, the Settings card says so, and a superadmin enters the password again and saves.
 - With a mail server saved, the server starts even with no `SMTP_HOST`; keep `SMTP_HOST` set anyway, as the fallback for a restore.
 
@@ -308,7 +308,7 @@ Admins can review the unsubscribed list via `GET /api/admin/unsubscribed` and re
 
 ### Backup & disaster recovery
 
-The platform stores **everything** in `DATA_DIR` (required; the image sets `/app/data` and `npm start` uses `./data`; `scripts/backup.sh` and `scripts/purge.sh` must be given it in their own environment — on the bundled docker-compose host that is `DATA_DIR=/opt/hackarena/data`):
+The platform stores **everything** in `DATA_DIR` (required; the image sets `/app/data` and `npm start` uses `./data`; `scripts/backup.sh` and `scripts/purge.sh` must be given it in their own environment — on the bundled docker-compose host that is `DATA_DIR=/opt/hackarena/data`, on a podman install `DATA_DIR=/srv/<app>/data`, which already backs itself up before every start (see *Podman install*)):
 - `hackathon.db` — users, competitions, tasks, submissions, all `*_events` audit tables, **and** the session store (the `express_session` table lives inside this same DB — there is **no** separate `sessions.db` file)
 - `attachments/` — admin-uploaded ZIPs (UUID-keyed, immutable once committed)
 - `attachments-staging/` — uploads not yet committed to a challenge. Backed up because the rows describing them live in `hackathon.db` (`task_attachments_staging`), so a DB restored without these files carries rows pointing at nothing — unrecoverable uploads, and phantom rows consuming the per-admin and global staging quotas, which are summed from the **table**, not from disk. That state self-heals (the hourly sweep reaps staging rows older than an hour), so it is a completeness matter rather than an emergency.
@@ -363,7 +363,7 @@ Each backup is a self-contained directory, and every one ships a `RESTORE.txt` c
 
    Either way, events still running at the restore, and any later end (a revive and re-end included), are mailed as usual, and an admin's Resend, Issue again and Send now work as always. The script refuses a database with a write-ahead log beside it (a running server, or a skipped step 2) and changes nothing then; `resend` only records the choice, and to undo a `mark-sent` before the first start, run step 3 again.
 5. `chown -R <owner> <DATA_DIR>`, where `<owner>` is the `data_dir_owner` recorded in the backup's `BACKUP_METADATA.txt` (uid 1000 for the shipped image). **Do not skip the `chown` when the backup or the restore ran as root:** `rsync -a` copies ownership, so a data directory restored from a root-owned backup is root's, and the server's own user can then no longer write its database — the platform does not come back up. `RESTORE.txt` carries the line with the real owner and path filled in.
-6. Put the platform in maintenance mode (`printf '%s' '<a bypass token>' > <DATA_DIR>/.maintenance`), then start the server: certificate, event-team and start-reminder email waits while it is on, so nothing is mailed from the restored database until you have checked it and removed the file; then it goes out as you chose in step 4. Boot-time `PRAGMA integrity_check` runs on the restored DB; if it reports anything other than `ok`, investigate before letting users back in. While it fails, or the boot finds the schema incomplete (`/readyz` answers `db_integrity` or `db_schema`), that email keeps waiting even with the file removed, until the database is fixed and the server restarted. **A fresh superadmin password is generated on this boot** — read it from the startup log or `DATA_DIR/.superadmin-password`. This first start also removes attachment files the restored database does not name.
+6. Put the platform in maintenance mode (`printf '%s' '<a bypass token>' > <DATA_DIR>/.maintenance`), then start the server: certificate, event-team and start-reminder email waits while it is on, so nothing is mailed from the restored database until you have checked it and removed the file; then it goes out as you chose in step 4. Boot-time `PRAGMA integrity_check` runs on the restored DB; if it reports anything other than `ok`, investigate before letting users back in. While it fails, or the boot finds the schema incomplete (`/readyz` answers `db_integrity` or `db_schema`), that email keeps waiting even with the file removed, until the database is fixed and the server restarted. **A fresh superadmin password is generated on this boot** — read it from `DATA_DIR/.superadmin-password` (`sudo cat /srv/<app>/data/.superadmin-password` on a podman install), or the startup log where it is printed (not with `SUPERADMIN_PASSWORD_QUIET=1`). This first start also removes attachment files the restored database does not name.
 7. If a mail server was saved in **Settings → Email (SMTP)**, enter its password again there: its key file is never in a backup, so the restored password cannot be read (mail goes through the environment's `SMTP_HOST` meanwhile, if set).
 
 `RESTORE.txt` and `BACKUP_METADATA.txt` land in `DATA_DIR` as a side effect of step 3; the server ignores them.
@@ -481,6 +481,69 @@ Deploying the app behind a proxy with `TRUST_PROXY=false` makes every `req.ip` r
 
 ## Deployment
 
+### Podman install (`install.sh`)
+
+The recommended way to run a server. `deploy/podman/install.sh` (Ubuntu, podman 4.4 or later for Quadlet: Ubuntu 24.04 or newer) builds nothing: it pulls the signed release image that `.github/workflows/release-image.yml` publishes and refuses any image of that repository not signed with `deploy/podman/signing.pub`.
+
+```bash
+scp deploy/podman/install.sh deploy/podman/signing.pub you@server:
+ssh you@server 'sudo bash install.sh'          # asks its questions; or answer them in advance:
+ssh you@server 'sudo PROXY=caddy DOMAIN=arena.example.com SMTP_HOST=smtp.example.com SMTP_USER=apikey bash install.sh'
+```
+
+What it sets up (`<app>` is `APP`, default `ftc`):
+
+- **A dedicated system user, `<app>-app`.** The container's app user (uid 1000 in the image) is mapped to it and every other container id (root included) to a subordinate range reserved for it, so `/srv/<app>/data` and `/srv/<app>/uploads` (mode 0700) are readable only by root and that user, never by the host's login user (`ubuntu` is uid 1000 on EC2). Each run re-owns them.
+- **A Quadlet unit `<app>.service`:** read-only root, no capabilities, `no-new-privileges`, memory, CPU and process limits, the app on `127.0.0.1:3000` only, the SMTP password as a podman secret, a health check on `/readyz`.
+- **Configuration** in `/etc/<app>/<app>.env` (mode 0600), including `SUPERADMIN_PASSWORD_QUIET=1`; the installer's own answers in `/etc/<app>/install.conf`.
+- **A backup before every start** (so before every update) into `/srv/<app>/backups/<UTC stamp>/`: backups older than 14 days are pruned, but the newest 7 are always kept, so a restart loop cannot rotate the good ones out. **Copy them off the host too**; they are mounted read-only into the app, which shows them under **Settings → About & health**.
+- **Auto-update** (unless `AUTO_UPDATE=0`): `podman-auto-update.timer` checks the `stable` tag daily and restarts on a new version. On podman 5 and later a version that fails to start or to become healthy is rolled back; on podman 4 only one that fails to start.
+
+**HTTPS: sign-in needs it.** The image runs with `NODE_ENV=production`, so the session cookie is Secure and browsers never send it back over plain `http://` (the app warns at boot when `BASE_URL` is `http://`; the installer refuses one unless `ALLOW_HTTP=1`). The installer's first question is how people reach the app:
+
+- `PROXY=caddy` installs Caddy from apt and writes `/etc/caddy/Caddyfile` for `DOMAIN` on `HTTPS_PORT` (default 443), proxying to the app, with `BASE_URL=https://<DOMAIN>[:<port>]` and `TRUST_PROXY=1`. A domain name pointing at the server gets a public certificate automatically (Caddy needs ports 80 and 443 reachable for it); an IPv4 address gets Caddy's own certificate (`tls internal`), which browsers warn about. An existing Caddyfile the installer did not write is left alone (the site block to add is printed) unless `RECONFIGURE=1`, which keeps a dated copy beside it. The installer checks `https://<DOMAIN>/readyz` through Caddy at the end.
+- `PROXY=none` keeps your own proxy: give its `https://` `BASE_URL`. It must forward to `http://127.0.0.1:3000` and set `X-Forwarded-Proto`; for nginx:
+
+  ```nginx
+  location / {
+      proxy_pass http://127.0.0.1:3000;
+      proxy_set_header Host $host;
+      proxy_set_header X-Forwarded-Proto $scheme;
+      proxy_set_header X-Forwarded-For $remote_addr;   # overwrite, never append: TRUST_PROXY=1 reads one hop
+      client_max_body_size 130m;                        # attachments up to 64 MB, data imports up to 128 MB
+  }
+  ```
+
+**Firewall / security group:** open 443 (or your `HTTPS_PORT`) to the people who use it, 80 too for a Caddy public certificate, and 22 for you; never 3000.
+
+**Day to day:**
+
+| Task | Command |
+|---|---|
+| Superadmin password (username `superadmin`) | `sudo cat /srv/<app>/data/.superadmin-password` — new on **every** restart, the daily update included |
+| App logs | `sudo tail -f /srv/<app>/data/logs/app-$(date -u +%F).jsonl` (production does not mirror them to the journal, which shows start-up failures and boot warnings: `journalctl -u <app>`) |
+| Status | `systemctl status <app>` |
+| Change one setting | edit `/etc/<app>/<app>.env` (as root), then `sudo systemctl restart <app>`; or re-run the installer with `RECONFIGURE=1` |
+| Mail settings | **Settings → Email (SMTP)** in the app replaces the relay the installer configured; an `EMAIL_FROM` on an IP address or `*.amazonaws.com` is undeliverable, and the installer warns about it |
+| Update status | `systemctl status podman-auto-update` (last run), `sudo podman auto-update --dry-run` (anything pending) |
+| Update now | `sudo podman auto-update` |
+
+**Every update restarts the app, which signs everyone out.** Pause the timer around an event and resume it afterwards: `sudo systemctl stop podman-auto-update.timer` / `sudo systemctl start podman-auto-update.timer` (the timer is the host's, so this pauses every auto-updated container on it). `AUTO_UPDATE=0` installs the unit without the auto-update label at all.
+
+**Restore from one of its backups:**
+
+```bash
+sudo systemctl stop <app>
+B=/srv/<app>/backups/<stamp>                    # one holding BACKUP_COMPLETE
+sudo rm -f /srv/<app>/data/hackathon.db-wal /srv/<app>/data/hackathon.db-shm   # NOT optional: a leftover WAL is replayed over the copy
+sudo cp -a "$B/hackathon.db" /srv/<app>/data/hackathon.db
+for f in attachments .grading-secret .unsubscribe-secret; do [ -e "$B/$f" ] && sudo rm -rf "/srv/<app>/data/$f" && sudo cp -a "$B/$f" /srv/<app>/data/; done
+sudo chown -R <app>-app:<app>-app /srv/<app>/data && sudo chmod 700 /srv/<app>/data
+sudo systemctl start <app>                      # (its own pre-start backup runs first)
+```
+
+Decide about email from the restored database first, as in *Backup & disaster recovery* (maintenance mode and `scripts/restore-mail.sh`, run with `DATA_DIR=/srv/<app>/data` while the app is stopped). An install from before the dedicated user owned the data as `1000:1000`; re-running the installer re-owns it.
+
 ### Docker
 
 ```bash
@@ -581,7 +644,7 @@ export UPLOADS_DIR=/opt/hackarena/uploads   # REQUIRED — no default (v8.8.27)
 node server.js
 ```
 
-Place behind a reverse proxy (nginx, Caddy) for HTTPS termination. The app listens on `0.0.0.0:3000` by default. Docker Compose is the recommended deployment mode — it loads `.env` for you and applies the security capabilities the manual command does not.
+Place behind a reverse proxy (nginx, Caddy) for HTTPS termination. The app listens on `0.0.0.0:3000` by default. For a server, the recommended deployment is the signed release image through `deploy/podman/install.sh` (see *Podman install* above); Docker Compose is the way to build the image yourself — it loads `.env` for you and applies the security capabilities the manual command does not.
 
 ### Production Checklist
 
@@ -589,7 +652,7 @@ Place behind a reverse proxy (nginx, Caddy) for HTTPS termination. The app liste
 - [ ] Set `NODE_ENV=production` (enables secure cookies)
 - [ ] Configure SMTP for email delivery
 - [ ] Set up HTTPS via reverse proxy
-- [ ] Note the superadmin password from the startup log
+- [ ] Know where the superadmin password is: `DATA_DIR/.superadmin-password` (`/srv/<app>/data/.superadmin-password` on a podman install). It changes on every restart, so read the file when you need it rather than noting it down
 
 ### Run as a single process — do not horizontally scale
 
@@ -645,7 +708,7 @@ than a crash because participants and admins silently see wrong data.
 
 After the server starts for the first time, walk through this sequence:
 
-1. **Sign in as the built-in superadmin.** The password is printed to the startup log (see the banner in Quick Start above) and is also at `DATA_DIR/.superadmin-password` (mode `0o600`). On the ordinary sign-in card, type the break-glass username `superadmin` (until it is changed in Settings → Sign-in → Break-glass account) into the email box, press **Continue**, and enter that password in the box that appears. This account has no emailed-code door, so it is the way in while mail does not work. Forgotten a changed username? Whoever runs the server can read it from the database with any SQLite client: `SELECT value FROM settings WHERE key='breakglass_username';` on `DATA_DIR/hackathon.db`. Deleting that row (`DELETE FROM settings WHERE key='breakglass_username';`) puts it back to `superadmin`. The name is read at every sign-in, so no restart is needed.
+1. **Sign in as the built-in superadmin.** The password is at `DATA_DIR/.superadmin-password` (mode `0o600`; on a podman install `sudo cat /srv/<app>/data/.superadmin-password`) and, unless `SUPERADMIN_PASSWORD_QUIET=1` (which the podman installer sets), also printed to the startup log (see the banner in Quick Start above). It is new on every restart. On the ordinary sign-in card, type the break-glass username `superadmin` (until it is changed in Settings → Sign-in → Break-glass account) into the email box, press **Continue**, and enter that password in the box that appears. This account has no emailed-code door, so it is the way in while mail does not work. Forgotten a changed username? Whoever runs the server can read it from the database with any SQLite client: `SELECT value FROM settings WHERE key='breakglass_username';` on `DATA_DIR/hackathon.db`. Deleting that row (`DELETE FROM settings WHERE key='breakglass_username';`) puts it back to `superadmin`. The name is read at every sign-in, so no restart is needed.
 2. **Name the platform.** Open **Settings → Branding → Platform name** (superadmin only) and set the public-facing event name. It appears in the header, in-app help, every email subject line, and as the **sender name** on all outbound email — the address itself is the mail server's sender address (`EMAIL_FROM`, or the one saved in **Settings → Email (SMTP)**). A rename takes effect on the next send; no restart.
 3. **Verify SMTP.** In another browser, type a throwaway **work** address (a free-mail address is sent nothing) into the sign-in card, press **Continue**, and confirm the emailed code actually arrives. If SMTP is misconfigured, the server log shows the `nodemailer` error; the platform keeps running (all email flows become best-effort) until you fix the config.
 4. **Create the first event.** **Events → + New Event**. The **New event** page offers a blank start per **event type** — *Booth Event*, *Competition* or *Program* — or a template; the type decides how it runs, is the form's first field and **can be changed until the event starts**, after which it is fixed. The form shows only the settings that type uses. For a *Competition*, pick a start time, duration and leaderboard mode (*Global* or *Per Session*); for multi-timezone events, toggle to **Multiple Sessions** and add one timeslot per region.
@@ -675,7 +738,7 @@ A copy made only to try something (a staging or restore drill) must not mail rea
 
 ### Backup & Restore
 
-The platform stores all state in a single host volume (`./data/` for a bare-metal install, `/opt/hackarena/data/` for the bundled docker-compose). **Do not `cp` the DB files while the server is running** — you'll catch an in-flight write and get a torn copy.
+The platform stores all state in a single host volume (`./data/` for a bare-metal install, `/opt/hackarena/data/` for the bundled docker-compose, `/srv/<app>/data/` for a podman install, whose own restore steps are under *Podman install*; substitute it for `/opt/hackarena` below). **Do not `cp` the DB files while the server is running** — you'll catch an in-flight write and get a torn copy.
 
 > **Prefer `scripts/backup.sh`** (see *Backup & disaster recovery* above). It takes the online snapshot, copies the attachments, staging, logs and both HMAC secrets, checks the attachment files against the snapshot, and writes a `RESTORE.txt` next to them. Of the two manual procedures below, only Option A (server stopped) is a complete backup; Option B is the database alone.
 
@@ -774,7 +837,7 @@ A mail server is required at startup (the process exits if neither `SMTP_HOST` n
 
 ### Rotating the Superadmin Password
 
-The built-in superadmin password is auto-generated on every startup and logged to `DATA_DIR/.superadmin-password` (mode `0o600`). It is also regenerated automatically after **10 consecutive failed sign-ins to the break-glass account, counted globally,** within a 15-minute sliding window (global rather than per-IP, so a distributed brute force can't stay under a per-IP threshold and never trip rotation). A 10-minute global cooldown caps rotations at six per hour — during the cooldown, threshold-breaching attempts are logged as `rotation_suppressed` but no new password is issued. Manual rotation = restart the process (`docker compose restart hackarena`); the new password appears in the startup log and the file. There is no in-app "change superadmin password" action by design — the built-in account is an operator recovery credential, not a user account.
+The built-in superadmin password is auto-generated on every startup and logged to `DATA_DIR/.superadmin-password` (mode `0o600`). It is also regenerated automatically after **10 consecutive failed sign-ins to the break-glass account, counted globally,** within a 15-minute sliding window (global rather than per-IP, so a distributed brute force can't stay under a per-IP threshold and never trip rotation). A 10-minute global cooldown caps rotations at six per hour — during the cooldown, threshold-breaching attempts are logged as `rotation_suppressed` but no new password is issued. Manual rotation = restart the process (`docker compose restart hackarena`, or `sudo systemctl restart <app>` on a podman install); the new password appears in the file and, unless `SUPERADMIN_PASSWORD_QUIET=1`, the startup log. A podman install's daily auto-update restarts it too. There is no in-app "change superadmin password" action by design — the built-in account is an operator recovery credential, not a user account.
 
 ### Maintenance Mode
 
@@ -783,6 +846,10 @@ Drop a file named `.maintenance` into `DATA_DIR/` with a bypass token as its con
 ```bash
 openssl rand -hex 16 | sudo tee /opt/hackarena/data/.maintenance   # enable
 sudo rm /opt/hackarena/data/.maintenance                           # disable
+
+# The same on a podman install (deploy/podman/install.sh; <app> is its APP, default ftc)
+openssl rand -hex 16 | sudo tee /srv/<app>/data/.maintenance
+sudo rm /srv/<app>/data/.maintenance
 ```
 
 **The file's EXISTENCE is the mode; its CONTENT is the bypass token.** An
@@ -817,7 +884,7 @@ Five independent checks run before `app.listen()`:
 1. **Cluster-mode detection** — exits with FATAL if `cluster.isPrimary === false`, so a misconfigured pm2 `-i N` or Node `cluster.fork()` deploy can't silently produce stale per-process caches against one data volume.
 2. **`PRAGMA integrity_check`, then the required-schema check** — SQLite's self-test, then every column and unique index a migration adds (`lib/schema-required.js`). A failure logs LOUDLY (the schema check names what is missing) but lets the process stay up so an operator can still log in and triage. Until the database is fixed and the server restarted, `/readyz` answers 503 (`db_integrity` or `db_schema`) and certificate, event-team and start-reminder email waits, as it does in maintenance mode (so does the "your account is unlocked" email): its jobs stay queued and go out then (an admin's own Resend, Issue again and Send now still send). So do the Checkmarx One account removals and the set-up retries a previous stop left waiting.
 3. **Platform-version tracking** — stores the booting version in `settings.last_platform_version`; logs a transition entry if it changed since the last boot. Catches accidental rollback / wrong-container deployments.
-4. **Reverse-proxy sanity** — if `TRUST_PROXY` is set but `BASE_URL` is `http://`, **warns** that Secure-flagged session cookies won't flow back to the browser; conversely, if `BASE_URL` is `https://` but `TRUST_PROXY` is **off**, it exits **FATAL** (sessions would be invisible to the browser, bricking every login).
+4. **Reverse-proxy sanity** — if the session cookie is Secure (`NODE_ENV=production`, which the release image sets, or `TRUST_PROXY` on) but `BASE_URL` is `http://`, **warns** that browsers will not send the cookie back, so nobody can sign in except from `http://localhost` (with the console mirror off, as in production, this line also goes to stderr, so `journalctl` shows it); conversely, if `BASE_URL` is `https://` but `TRUST_PROXY` is **off**, it exits **FATAL** (sessions would be invisible to the browser, bricking every login).
 5. **Achievement-badge rendering** — **non-fatal**: warns if `@resvg/resvg-js` or the badge fonts (`lib/fonts/badge/*.ttf`) are missing. The LinkedIn share-badge endpoint then returns 503, but nothing else is affected.
 
 Watch the startup log on every restart for these — they're silent on a healthy deploy, loud when something's wrong.
@@ -916,7 +983,7 @@ When your session ends, you'll see a summary of your results. Correct answers an
 
 There are two ways to get admin access:
 
-1. **Built-in superadmin** — on the ordinary sign-in card, type the break-glass username (default `superadmin`; changed only from that account's own session, in **Settings → Sign-in → Break-glass account**) into the email box, press **Continue**, and enter the password from the server startup log. Anything typed that is not an email address gets the same password box, so the card never confirms the username, and this account has no emailed-code door. This gives full superadmin access.
+1. **Built-in superadmin** — on the ordinary sign-in card, type the break-glass username (default `superadmin`; changed only from that account's own session, in **Settings → Sign-in → Break-glass account**) into the email box, press **Continue**, and enter the password from `DATA_DIR/.superadmin-password` (new on every restart; also in the startup log unless `SUPERADMIN_PASSWORD_QUIET=1`). Anything typed that is not an email address gets the same password box, so the card never confirms the username, and this account has no emailed-code door. This gives full superadmin access.
 2. **Database admin users** — sign in with their address like everyone else: an `admin` or `superadmin` with a password by default (with **Email me a code instead** always offered), an `event_admin` with an emailed code by default (see *Logging In*). An admin who has not set a password yet signs in with a code and is then asked to set one, or to keep using codes. Any user promoted to `admin`, `superadmin` or `event_admin` role can switch between participant and admin views using **Switch to Participant View** / **Switch to Admin View** in their account menu (the round button at the top right). Participant view uses your own profile, so if a required detail on it is missing you are asked to complete it before the switch.
 
 The admin panel's sidebar has three groups: **Manage** (**Events**, **New event**, **Question bank**, **Live rankings**, **Analytics**, **Marketing** and **Audit**, whose **Raw logs** view holds the server's logs), **Participants** (**People**, **Groups**) and **Admin** (**Roles & permissions**, and **Settings**, whose cards each show to a role holding the permissions their routes check — operator ruling, 14 Nov 2026: a regular admin sees the platform certificate design, the event team report domains (read-only), data retention and the blocked-address alerts; every other card is a superadmin's, or a custom role's given its permissions). An event's submissions are on its workspace's **Activity** tab.

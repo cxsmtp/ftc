@@ -61,11 +61,15 @@ test("under 60% the card says to try the quiz again; Try again starts a fresh at
   await expect(cta).toContainText("Your grade: 40%");
   await expect(cta).toContainText("try the quiz again");
   await expect(cta).toContainText("A certificate needs 60% or more");
+  // Participants have no history view: the card says where the answers are kept.
+  await expect(cta).toContainText("the organisers keep a record of this attempt");
+  await expect(cta).not.toContainText("your history");
   const again = cta.locator('[data-action="program-retake"]');
   await expect(again).toHaveText("Try again");
   await again.click();
   const overlay = page.locator("#modal-overlay");
   await expect(overlay).toContainText("Try the program again?");
+  await expect(overlay).toContainText("The organisers keep a record of this attempt");
   await overlay.getByRole("button", { name: "Try again" }).click();
   await expect(cta, "a fresh attempt: nothing earned yet").toContainText("Where you stand: 0%", { timeout: 15000 });
   await expect(cta).toContainText("This is attempt 2.");
@@ -73,6 +77,31 @@ test("under 60% the card says to try the quiz again; Try again starts a fresh at
   await expect(cta.locator('[data-action="program-retake"]'), "no Try again mid-attempt").toHaveCount(0);
   await expect.poll(() => page.evaluate(() => (window.S.allTasks || []).map((t) => !!t.solved)),
     { message: "the challenge is open again" }).toEqual([false]);
+});
+
+test("an ENDED Program: its notice points to Challenges and a certificate (no leaderboard, no badge), and the card says why it cannot be taken again", async ({ page }) => {
+  const f = await programFor("ended");
+  await play(f.p, f.comp.id, f.taskId, { hint: true, wrong: 3 });   // 40%
+  const { api: sa, csrf } = await apiLogin("superadmin");
+  try {
+    const e = await sa.post(`/api/admin/competitions/${f.comp.id}/end-now`, { headers: H(csrf) });
+    expect(e.ok(), await e.text()).toBeTruthy();
+  } finally { await sa.dispose(); }
+  await loginViaApi(page, f.p.email);
+  await page.goto("/");
+  const overlay = page.locator("#modal-overlay.open");
+  await expect(overlay).toContainText("Event Ended", { timeout: 20000 });
+  await expect(overlay).toContainText("certificate");
+  await expect(overlay).not.toContainText("badge");
+  await expect(overlay.getByRole("button", { name: "View Leaderboard" }), "an unranked event has no leaderboard to send anyone to").toHaveCount(0);
+  await overlay.getByRole("button", { name: "View challenges" }).click();
+  await expect(page.locator("#tasks-page")).toHaveClass(/active/);
+  const cta = page.locator("#cert-cta");
+  await expect(cta).toBeVisible({ timeout: 20000 });
+  await expect(cta).toContainText("Your grade: 40%");
+  await expect(cta, "no retry is promised where none can be taken").not.toContainText("try the quiz again");
+  await expect(cta, "the server's own reason, in words").toContainText("This program is not running, so it cannot be taken again.");
+  await expect(cta.locator('[data-action="program-retake"]')).toHaveCount(0);
 });
 
 test("at 60% or more the claim names the grade (control: no Try again)", async ({ page }) => {
