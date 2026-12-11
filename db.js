@@ -2972,6 +2972,14 @@ try {
   if (!_tplCols.includes("protected")) db.exec("ALTER TABLE event_templates ADD COLUMN protected INTEGER NOT NULL DEFAULT 0");
   if (!_tplCols.includes("deleted_at")) db.exec("ALTER TABLE event_templates ADD COLUMN deleted_at TEXT");
   db.exec("CREATE INDEX IF NOT EXISTS idx_event_templates_deleted_at ON event_templates(deleted_at)");
+  // TEMPLATE SESSIONS (owner decision, 10 Dec 2026: "templates/clones that keep
+  // sessions and each session's questions"). A JSON array of
+  // {name, offset_minutes, duration_minutes, task_ids}: each session's start as
+  // minutes after the event's start, its length, and the questions asked ONLY in
+  // chosen sessions (routes/competitions.js `_bpValidateTemplateSessions`). The
+  // template routes write it, so the ALTER is outside try/catch, and it is in
+  // REQUIRED_COLUMNS. The DEFAULT '[]' is its backfill: no session.
+  if (!_tplCols.includes("sessions")) db.exec("ALTER TABLE event_templates ADD COLUMN sessions TEXT NOT NULL DEFAULT '[]'");
 }
 try {
   const done = db.prepare("SELECT value FROM settings WHERE key='event_templates_builtin_key_at'").get();

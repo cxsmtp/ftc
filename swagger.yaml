@@ -5794,7 +5794,15 @@ paths:
         an event that creates accounts with its OWN key gives a template with
         accounts off (`cxone_disabled: true`), named in `forced_settings`: events
         made from it would otherwise create them in the platform's default
-        tenant. Admin or superadmin only —
+        tenant. A Competition's sessions are kept as planned (also after End
+        Now), each as its start in minutes after the first session's and its
+        length, with the questions each one asks (see EventTemplateSession); a
+        session with no length whose plan is unknown is left out and listed in
+        `skipped_sessions` (`ended_before_start`), as is one past the 20-session
+        cap (`too_many`), and a single session left is not kept (`only_one`: a
+        template holds two or more or none). A question whose every session was
+        left out is asked in every session, listed in `task_sessions_widened` and
+        named `task_sessions` in `forced_settings`. Admin or superadmin only —
         an event admin is refused `event_admin_forbidden`. Anybody competing in
         the event is refused `competitor_cannot_edit`, as a clone is: an event
         made from the template would carry its challenges into an event they
@@ -5841,8 +5849,24 @@ paths:
                         reason: { type: string }
                   forced_settings:
                     type: array
-                    description: "What the template does differently from the event: `cxone_disabled` when the event creates Checkmarx One accounts with its own key. Empty otherwise."
-                    items: { type: string, enum: [cxone_disabled] }
+                    description: "What the template does differently from the event: `cxone_disabled` when the event creates Checkmarx One accounts with its own key; `task_sessions` when a question's every session was left out (it is asked in every session). Empty otherwise."
+                    items: { type: string, enum: [cxone_disabled, task_sessions] }
+                  sessions_kept: { $ref: '#/components/schemas/SafeInteger' }
+                  skipped_sessions:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        name: { type: string }
+                        reason: { type: string, enum: [ended_before_start, starts_before_event, too_many, only_one] }
+                  task_sessions_widened:
+                    type: array
+                    description: "Questions (by the id the template names) whose every chosen session was left out: asked in every session."
+                    items:
+                      type: object
+                      properties:
+                        task_id: { type: string }
+                        title: { type: string, nullable: true }
         "400": { description: "`unknown_field` or a validation error." }
         "401": { description: Not signed in }
         "403":
@@ -5855,7 +5879,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ForbiddenWithCompetitorLock' }
         "404": { description: Event not found }
-        "409": { description: "A template with this name exists (`name_taken`), or the event's stored settings no longer validate (`template_source_invalid`)." }
+        "409": { description: "A template with this name exists (`name_taken`), or the event's stored settings or sessions no longer validate (`template_source_invalid`)." }
         "415": { $ref: '#/components/responses/UnsupportedMediaType' }
         "429": { description: Destructive-admin rate limit (30 per minute) }
 
@@ -5908,8 +5932,18 @@ paths:
         qualifying question, which belongs to its own event
         (`template_task_qualifying`), nor one held by any event the caller competes
         in, the account signed in or, while viewing as someone, the admin at the
-        keyboard (403 `template_task_competing`). Audited as an
-        orphaned `event_template` / `created` event.
+        keyboard (403 `template_task_competing`). `sessions` (owner decision, 10
+        Dec 2026) is held only by a kind that runs sessions (a Competition;
+        `template_sessions_forbidden` otherwise), two or more of them or none
+        (`template_sessions_need_two`), at most 20, names unique
+        case-insensitively (`template_session_name_taken`), the first starting
+        with the event at `offset_minutes` 0 (`template_sessions_first_offset`),
+        and each session's `task_ids` naming only questions in the template's own
+        `task_ids` (`template_session_task_unknown`, with `task_id`); any other
+        shape is `template_sessions_invalid` (with `field`). A question every
+        session names is stored as named by none (asked in every session).
+        Audited as an orphaned `event_template` / `created` event, with
+        `session_count`.
       requestBody:
         required: true
         content:
@@ -5936,8 +5970,11 @@ paths:
             (`reveal_answers_forbidden`, `group_leaderboard_forbidden`,
             `measure_presence_forbidden`, `time_basis_forbidden`,
             `registration_fields_forbidden`,
-            `late_entry_forbidden`, `clock_start_forbidden`), `template_tasks_invalid` or a
-            `template_task_*` code.
+            `late_entry_forbidden`, `clock_start_forbidden`), `template_tasks_invalid`, a
+            `template_task_*` code, or a sessions code (`template_sessions_forbidden`,
+            `template_sessions_need_two`, `template_sessions_first_offset`,
+            `template_session_name_taken`, `template_session_task_unknown`,
+            `template_sessions_invalid`).
         "401": { description: Not signed in }
         "403": { description: "`template_task_competing` (`{error, code, task_id}`: a challenge in `task_ids` is held by an event the caller competes in; the message names that event only when the caller may see it), `event_admin_forbidden`, `csrf_invalid`, or a non-admin caller." }
         "409": { description: "A template with this name exists (`name_taken`)." }
@@ -5980,7 +6017,10 @@ paths:
       description: >-
         Admin or superadmin only. Every field is optional; the PROSPECTIVE template
         (stored values overlaid with the body) is validated whole, so a kind
-        change re-judges the stored settings and challenges. The challenge list,
+        change re-judges the stored settings, challenges and sessions (a kind
+        without sessions is refused `template_sessions_forbidden` until `sessions:
+        []` is sent with it). Sessions not sent keep the stored ones, each losing
+        any question no longer in the template's list. The challenge list,
         stored or sent, is always judged whole, so a caller competing in an event
         that holds one of the template's challenges is refused 403
         `template_task_competing` for any edit, a rename included, until that
@@ -6235,14 +6275,20 @@ paths:
       summary: Create an upcoming event from a template
       description: >-
         Creates a real event exactly as Clone event does, from the template's
-        kind, settings (re-validated now — a template whose settings no longer
-        validate is 409 `template_invalid`), tags and challenges (each skipped
+        kind, settings and sessions (re-validated now — a template whose settings
+        or sessions no longer validate is 409 `template_invalid`), tags and
+        challenges. Its sessions are created at the new start plus each one's
+        `offset_minutes` (the first opens with the event), and each question's
+        session choice is put on the new event's own copy of it; a question left
+        out leaves its choice with it, and the new event's History records the
+        carry as `task_sessions_carried` with `template_id`. Challenges are each skipped
         with a reason when it cannot be assigned, e.g. `missing` once deleted, or
         `competing` when an event the caller competes in holds it).
         Absent settings take the kind's create defaults. Any admin tier: an event
         admin may spawn and is granted the new event's organiser row. Recorded as
         the new event's `created` history entry with `via: template` and
-        `template_id`, and an orphaned `event_template` / `spawned` event.
+        `template_id`, and an orphaned `event_template` / `spawned` event
+        naming `sessions_copied`.
       parameters:
         - name: id
           in: path
@@ -20177,6 +20223,26 @@ components:
           type: array
           maxItems: 500
           items: { type: string }
+        sessions:
+          type: array
+          maxItems: 20
+          description: "The template's sessions, in order: two or more, or none, and only for a kind that runs sessions. Absent: none."
+          items: { $ref: '#/components/schemas/EventTemplateSession' }
+    EventTemplateSession:
+      type: object
+      additionalProperties: false
+      required: [name, offset_minutes, duration_minutes]
+      description: >-
+        One session of a template (owner decision, 10 Dec 2026). An event made
+        from the template gets it at its own start plus `offset_minutes`.
+      properties:
+        name: { type: string, maxLength: 120, description: "Trimmed; unique within the template, case-insensitively." }
+        offset_minutes: { type: integer, minimum: 0, maximum: 525600, description: "When it starts, in minutes after the event's start; the first session's is 0." }
+        duration_minutes: { type: integer, minimum: 1, maximum: 525600 }
+        task_ids:
+          type: array
+          description: "The template questions asked in this session when they are not asked in every one. A question no session names is asked in every session. On a read, ids the reader may not view are withheld, as in the template's own task_ids."
+          items: { type: string }
     EventTemplateUpdate:
       type: object
       additionalProperties: true
@@ -20190,6 +20256,11 @@ components:
           type: array
           maxItems: 500
           items: { type: string }
+        sessions:
+          type: array
+          maxItems: 20
+          description: "Replaces the template's sessions. Absent: the stored ones, each keeping only questions still in the template."
+          items: { $ref: '#/components/schemas/EventTemplateSession' }
         expectedUpdatedAt: { type: string, description: "The template's updated_at as read; a mismatch is 409 stale." }
     EventTemplate:
       type: object
@@ -20202,6 +20273,11 @@ components:
         settings: { $ref: '#/components/schemas/EventTemplateSettings' }
         task_ids: { type: array, items: { type: string }, description: "Challenge ids the actor may view." }
         task_count: { $ref: '#/components/schemas/SafeInteger' }
+        sessions:
+          type: array
+          description: "The template's sessions (none for a kind without them); each session's task_ids withhold what task_ids withholds."
+          items: { $ref: '#/components/schemas/EventTemplateSession' }
+        session_count: { $ref: '#/components/schemas/SafeInteger' }
         withheld_task_count: { type: integer, format: int64, minimum: -9007199254740991, maximum: 9007199254740991, description: "Challenges hidden from an event admin by the visibility rule." }
         missing_task_count: { type: integer, format: int64, minimum: -9007199254740991, maximum: 9007199254740991, description: "Challenges deleted since the template was saved." }
         is_builtin: { type: boolean }
@@ -20244,15 +20320,23 @@ components:
         sessions_copied: { $ref: '#/components/schemas/SafeInteger' }
         skipped_sessions:
           type: array
-          description: Sessions of the source not copied (a clone only; empty otherwise).
+          description: Sessions of the source not copied (a template's are validated when saved, so a spawn skips none).
           items:
             type: object
             properties:
               name: { type: string }
               reason: { type: string, enum: [ended_before_start, starts_before_event] }
+        task_sessions_widened:
+          type: array
+          description: "Questions of the new event whose every chosen session was left out: asked in every session (named `task_sessions` in forced_settings)."
+          items:
+            type: object
+            properties:
+              task_id: { type: string, description: "The new event's own copy." }
+              title: { type: string, nullable: true }
         forced_settings:
           type: array
-          description: "Settings not carried to the new event as the source had them: forbidden by its kind (`sessions` included), never copied (`trusted_network_ips`, `cxone_group_name`), a pinned `late_entry_deadline_at` that does not fit the new end, `cxone_disabled` when the source creates Checkmarx One accounts with its own key and the copy's accounts were turned off, or `cxone_provisioning` when the new kind (a Booth Event) never creates them."
+          description: "Settings not carried to the new event as the source had them: forbidden by its kind (`sessions` included), `task_sessions` when a question's every chosen session was left out, never copied (`trusted_network_ips`, `cxone_group_name`), a pinned `late_entry_deadline_at` that does not fit the new end, `cxone_disabled` when the source creates Checkmarx One accounts with its own key and the copy's accounts were turned off, or `cxone_provisioning` when the new kind (a Booth Event) never creates them."
           items: { type: string }
         granted_organiser: { type: boolean, description: "True when an event admin was made the new event's organiser." }
         qualifying_questions: { $ref: '#/components/schemas/SafeInteger' }

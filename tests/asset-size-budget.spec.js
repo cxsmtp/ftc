@@ -71,11 +71,16 @@ const ROOT = path.join(__dirname, "..");
 // 56241 -> 57673 and brotli 52368 -> 53783, page gzip 33907 -> 35569 and brotli
 // 31536 -> 33165, script gzip 359960 -> 375387 and brotli 315200 -> 328925
 // (the declutter screens, the template editor's Topic filter, the account doors
-// on Roles & permissions and the dialog toast placement included).
+// on Roles & permissions and the dialog toast placement included); then script
+// gzip 375387 -> 378300 and brotli 328925 -> 331600 (templates that keep
+// sessions, owner decision 10 Dec 2026: measured +2843 B gzip and +2615 B
+// brotli over its base, the template editor's Sessions section and "Asked in"
+// boxes, the event form adopting a template's spawned sessions, the save and
+// clone messages; plus rounding).
 const AT_RULING = {
   stylesheet: { gzip: 57673, br: 53783 },
   page: { gzip: 35569, br: 33165 },
-  script: { gzip: 375387, br: 328925 },
+  script: { gzip: 378300, br: 331600 },
 };
 const BUDGET = Object.fromEntries(Object.entries(AT_RULING).map(([k, v]) =>
   [k, { gzip: Math.ceil(v.gzip * 1.05), br: Math.ceil(v.br * 1.05) }]));

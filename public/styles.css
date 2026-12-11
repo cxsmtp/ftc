@@ -5177,6 +5177,10 @@ body.mcf #qa-playbar{display:none!important}
 .ws-dialog-lede{color:var(--text-2);margin:0 0 14px;line-height:1.5}
 .ws-dialog-err{color:var(--danger);min-height:1.2em;margin:4px 0;font-size:var(--fs-14)}
 .ws-dialog .form-group input,.ws-dialog .form-group textarea{width:100%}
+/* A box in a dialog's form group stays a box (the template editor's "Turn
+   scores into percentages" was drawn the width of its group, pushing its words
+   off a phone's screen). */
+.ws-dialog .form-group .checkbox-row input[type="checkbox"]{width:16px}
 
 /* Full-screen QR (z 3000, the ordinary-dialog rung: it stays up on the stand's
    screen, so the session warning and the impersonation Exit bar stay above it).
@@ -5792,6 +5796,8 @@ body.mcf #qa-playbar{display:none!important}
 .tpl-ed-main{display:grid;gap:16px;min-width:0}
 .tpl-ed-group{border:1px solid var(--border);border-radius:var(--r-m);padding:12px 16px 14px;margin:0;display:grid;gap:8px;min-width:0}
 .tpl-ed-group legend{padding:0 6px}
+.tpl-ed-group>*{min-width:0}
+.tpl-ed-group select{max-width:100%}
 .tpl-ed-opt.is-disabled{opacity:1;border-left:2px dashed var(--border-strong);padding-left:8px;color:var(--muted)}
 .tpl-ed-why{margin:-4px 0 4px;font-size:var(--fs-13);color:var(--muted)}
 .tpl-ed-why[hidden]{display:none}
@@ -5808,7 +5814,21 @@ body.mcf #qa-playbar{display:none!important}
 .tpl-ed-task-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
 .tpl-ed-task-bar .list-count{margin:0}
 .tpl-ed-summary{position:sticky;top:0;padding:14px 16px}
-@media(max-width:768px){.tpl-ed-body{grid-template-columns:minmax(0,1fr)}.tpl-ed-summary{position:static}}
+.tpl-ed-sessions{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.tpl-ed-sess{display:grid;grid-template-columns:minmax(0,1fr) 150px 150px auto;gap:8px;align-items:end;padding:8px 10px;border:1px solid var(--border);border-radius:var(--r-m);background:var(--surface-2)}
+.tpl-ed-sess .form-group{margin:0;min-width:0}
+.tpl-ed-sess-actions{display:flex;gap:4px}
+.tpl-ed-sess-actions .btn{min-width:44px;min-height:44px;justify-content:center}
+.tpl-ed-group.is-disabled{border-style:dashed;color:var(--muted)}
+.tpl-ed-tsq{flex:1 1 100%;display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin:0;padding:0;border:0;min-width:0}
+.tpl-ed-tsq-legend{float:left;margin-right:4px;padding:0;font-size:var(--fs-13);color:var(--muted)}
+.tpl-ed-tsq-opt{flex:0 0 auto;max-width:100%;display:inline-flex;align-items:center;gap:4px;min-height:44px;padding:0 10px;border:1px solid var(--border);border-radius:var(--pill-radius);font-size:var(--fs-14)}
+.tpl-ed-tsq .tpl-ed-tsq-opt input[type="checkbox"]{width:16px;height:16px;min-height:0;flex:0 0 16px;margin:0}
+.tpl-ed-tsq-opt span{min-width:0;overflow-wrap:break-word}
+.tpl-ed-group>.help-label-row{flex-wrap:nowrap;align-items:flex-start}
+.tpl-ed-group>.help-label-row>p{flex:1 1 auto;margin:0}
+.tpl-ed-tsq .tpl-ed-why{flex:1 1 100%;margin:0}
+@media(max-width:768px){.tpl-ed-body{grid-template-columns:minmax(0,1fr)}.tpl-ed-summary{position:static}.tpl-ed-sess{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.tpl-ed-sess-name,.tpl-ed-sess-actions{grid-column:1/-1}}
 /* PARTICIPANT: the participant screens: the events list and its progress strip, the
    challenge focus view (play bar, time ring, answer states, rating) and the
    rankings podium. Later than the blocks above on purpose: equal specificity,
