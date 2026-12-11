@@ -148,8 +148,14 @@ test("after another tab of the browser found the session ended, this tab asks th
   const f = await liveEvent("sopc");
   await enter(page, f);
   const other = await page.context().newPage();
+  // The challenge list's own certificate read (renderCertificateCta, sent
+  // after the list draws) must have answered before the session ends: one
+  // still in flight then is refused for the reason under test, not because the
+  // tab sent a request after it learned of the end.
+  const certRead = other.waitForResponse((r) => new URL(r.url()).pathname === "/api/me/certificates", { timeout: 20000 });
   await other.goto("/");
   await expect(other.locator("#tasks-page")).toHaveClass(/active/, { timeout: 20000 });
+  expect((await certRead).status(), "PRECONDITION: the list's certificate read answered while signed in").toBe(200);
   await quiet(page); await quiet(other);
   // Recorded from before the session ends: the other tab may ask the session
   // check on its own (its monitor's tick, once the first tab's note lands)
