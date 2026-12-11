@@ -200,11 +200,10 @@ test.describe("the participant's leaderboard", () => {
   }
 });
 
-// THE CERTIFICATE CARD BEFORE ISSUE on a board ranked by percentages (owner
-// decision, 28 Nov 2026: "just show level"): it names the level the mint would
-// issue and draws NO score figure, neither the live points nor a percentage.
-// CONTROL: on a points board the card still shows the points.
-test.describe("the leaderboard's certificate card before issue", () => {
+// THE CERTIFICATE CARD on a board ranked by percentages (owner decision,
+// 28 Nov 2026: "just show level"): it names the level the mint would issue
+// and draws NO score figure, neither the live points nor a percentage.
+test.describe("the leaderboard's certificate card and podium: just the level", () => {
   async function endedFor(create, nickTag) {
     const { api, csrf } = await sa();
     const ctxs = [];
@@ -258,12 +257,61 @@ test.describe("the leaderboard's certificate card before issue", () => {
       await noSidewaysScroll(page, "the leaderboard");
     });
   }
-  test("CONTROL: a points board's card still shows the points (1440 px)", async ({ page }) => {
+  // JUST THE LEVEL, WIDENED (owner decision, 11 Dec 2026: "just level on
+  // certificates and podium"): a points board's card names the level too, a
+  // HELD certificate's card shows its own label and date with no score, and
+  // the podium's places carry no points or percentage, the plinth naming the
+  // place. Each arm pairs the absence with what IS drawn.
+  for (const width of [1440, 390]) {
+    test(`a points board: the card names the level, the podium names the place, and neither shows a score (${width} px)`, async ({ page }) => {
+      test.setTimeout(120_000);
+      await page.setViewportSize({ width, height: 900 });
+      const { ev, p } = await endedFor({ leaderboard_mode: "per_slot" }, "pts");
+      const card = await openCard(page, p, ev.comp.id);
+      await expect(card.locator(".lb-cert-t"), "the level the mint would issue").toHaveText("1st Place");
+      await expect(card.locator(".lb-cert-g"), "no score line before issue").toHaveCount(0);
+      expect(await card.evaluate(el => el.textContent), "no points figure on the card").not.toMatch(/\bpts\b|Points|\d+(\.\d+)?%/);
+      await expect(card.locator(".lb-cert-kpis"), "Rank still shows").toContainText("Rank");
+      const slot = page.locator("#podium-row .podium-slot.ps1");
+      await expect(slot.locator(".podium-name"), "the podium draws the leader").toHaveText(/\S/);
+      await expect(slot.locator(".podium-place"), "the plinth names the place").toHaveText("1st");
+      await expect(slot.locator(".podium-word")).toHaveText("place");
+      const podium = await page.locator("#podium-row").evaluate(el => el.textContent);
+      expect(podium, "no score on the podium").not.toMatch(/\bpts\b|\b50\b|\d+(\.\d+)?%/);
+      await expect(slot.locator(".podium-pts"), "no score element").toHaveCount(0);
+      // Geometry: the plinth's words sit inside the plinth, the steps descend.
+      const g = await page.locator("#podium-row").evaluate(row => {
+        const out = {};
+        for (const b of row.querySelectorAll(".podium-block")) {
+          const r = b.getBoundingClientRect(), t = b.querySelector(".podium-place").getBoundingClientRect(), w = b.querySelector(".podium-word").getBoundingClientRect();
+          out[b.className.match(/p\d/)[0]] = { h: r.height, inside: t.top >= r.top - 0.5 && w.bottom <= r.bottom + 0.5 && t.left >= r.left - 0.5 && w.right <= r.right + 0.5 && t.right <= r.right + 0.5, wordW: w.width };
+        }
+        return out;
+      });
+      expect(g.p1 && g.p1.inside && g.p1.wordW > 0, `the plinth's words fit inside it: ${JSON.stringify(g)}`).toBe(true);
+      expect(await scan(page, "#leaderboard-page"), "the board passes axe").toEqual([]);
+      await noSidewaysScroll(page, "the leaderboard");
+    });
+  }
+  test("a held certificate's card shows its label and date, never its score (1440 px)", async ({ page }) => {
     test.setTimeout(120_000);
     await page.setViewportSize({ width: 1440, height: 900 });
-    const { ev, p } = await endedFor({ leaderboard_mode: "per_slot" }, "pts");
-    const card = await openCard(page, p, ev.comp.id);
-    await expect(card.locator(".lb-cert-g"), "the rendition's score line").toContainText("50 pts");
-    await expect(card.locator(".lb-cert-kpis")).toContainText("Points");
+    const { ev, p } = await endedFor({ leaderboard_mode: "global", leaderboard_percent: true }, "held");
+    await openCard(page, p, ev.comp.id);
+    const tok = H((await (await page.request.get("/api/csrf-token")).json()).csrfToken);
+    const mint = await page.request.post(`/api/competitions/${ev.comp.id}/badge`, { headers: tok, data: {} });
+    expect(mint.ok(), `PRECONDITION: the certificate is issued: ${await mint.text()}`).toBeTruthy();
+    const mine = await (await page.request.get("/api/me/certificates")).json();
+    const held = (mine.certificates || []).find(c => c.competitionId === ev.comp.id);
+    expect(held && held.scoreLabel, `PRECONDITION: the certificate itself holds a percentage: ${JSON.stringify(held)}`).toMatch(/%/);
+    await page.reload();
+    await page.locator("#nav-leaderboard:not([aria-disabled=true])").waitFor({ state: "visible", timeout: 20000 });
+    await page.locator("#nav-leaderboard").click();
+    const card = page.locator("#lb-badge-cta");
+    await expect(card.locator(".lb-cert-dl"), "the card holds the certificate").toBeVisible();
+    await expect(card.locator(".lb-cert-t")).toHaveText(held.label);
+    await expect(card.locator(".lb-cert-g"), "its issue date").toHaveText(held.dateLabel);
+    expect(await card.evaluate(el => el.textContent), "no score on a held certificate's card").not.toMatch(/\bpts\b|Points|\d+(\.\d+)?%/);
+    expect(await scan(page, "#lb-badge-cta"), "the card passes axe").toEqual([]);
   });
 });

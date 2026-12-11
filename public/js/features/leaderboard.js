@@ -265,30 +265,25 @@ export async function loadLeaderboard(opts){
   const order=[top3[1],top3[0],top3[2]].filter(Boolean);
   const podiumClass=r=>r===1?'p1':r===2?'p2':'p3';
   const medal=r=>medalTinted(r);
-  // THE PODIUM: 2-1-3, a struck metal medal over each name, the score in the
-  // display face, and a base engraved I / II / III whose three heights are the
-  // cue that does not depend on colour. `.podium-num` keeps the medal span and
-  // its sr-only "1st place" (the rank-cue lock reads it); the numeral on the
-  // disc is decoration. Solved count and time come from the same entries the
-  // rows below use — nothing here says how many people are on the board.
-  const roman=r=>r===1?'I':r===2?'II':'III';
-  // The certificate each podium place earns, named on its card once the board
-  // is final — the place IS the certificate's tier (lib/certificate-config.js
-  // certificateTier), for a place with points above zero (`earnsPlacement`,
-  // operator ruling, 14 Nov 2026): a place on zero or less shows its medal and
-  // no certificate. The chip shows only when the server says the event issues
-  // placement certificates (`placementCertificates` true), so a dry run, which
-  // issues none, or a payload without the key names none (fail closed). While
-  // the event runs the places can still move, so the chip waits for the end.
+  // THE PODIUM: 2-1-3, a struck metal medal over each name and a plinth
+  // engraved with the place ("1st place"), whose three heights
+  // are the cue that does not depend on colour. It shows the LEVEL only, never
+  // a score figure (owner decision, 11 Dec 2026: "just level on certificates
+  // and podium"): neither points nor a percentage. `.podium-num` keeps the
+  // medal span and its sr-only "1st place" (the rank-cue lock reads it); the
+  // numeral on the disc and the plinth are decoration. Solved count and time
+  // come from the same entries the rows below use — nothing here says how
+  // many people are on the board. The plinth names no medal: a place on zero
+  // or less earns none (the certificate chip below follows that rule).
+  const ordinal=r=>r===1?'1st':r===2?'2nd':'3rd';
   const certTier=r=>r===1?'Gold':r===2?'Silver':'Bronze';
   setSafeHtml(document.getElementById('podium-row'), order.map(u=>`
     <div class="podium-slot ps${u.rank}${me&&u.userId===me.userId?' is-me':''}">
       <div class="podium-num m${u.rank}">${medal(u.rank)}<b class="podium-n" aria-hidden="true">${u.rank}</b></div>
       <div class="podium-who">${avatarHtml(u.avatar,28)}<span class="podium-name">${esc(u.nickname)}</span></div>
-      <div class="podium-pts">${_lb.percent?`<span class="bignum">${esc(_pctText(u.percent))}</span> <span class="podium-pts-sub">${esc(String(u.score))} pts</span>`:`<span class="bignum">${esc(String(u.score))}</span> pts`}</div>
       <div class="podium-sub">${u.allSolved?'All solved':''}${u.allSolved&&u.solveTimeMs!=null?' · ':''}${u.solveTimeMs!=null?esc(lbSolveTime(u.solveTimeMs)):''}</div>
       ${ended&&placementCertificates===true&&earnsPlacement(u)?`<span class="podium-cert podium-cert-${u.rank}">${ICO.medal}${certTier(u.rank)}<span class="podium-cert-word"> certificate</span></span>`:''}
-      <div class="podium-block ${podiumClass(u.rank)}" aria-hidden="true"><span class="podium-roman">${roman(u.rank)}</span></div>
+      <div class="podium-block ${podiumClass(u.rank)}" aria-hidden="true"><span class="podium-place">${ordinal(u.rank)}</span><span class="podium-word">place</span></div>
     </div>`).join(''));
   const _pr=document.getElementById('podium-row');
   if(_pr)_pr.classList.toggle('podium-empty',!order.length);
@@ -570,20 +565,19 @@ export async function loadLeaderboard(opts){
         // nickname for a name its fonts cannot draw.
         const _cu = S.currentUser || {};
         const _who = (_held && _held.name) || _cu.certificate_printed_name || _cu.nickname || '';
-        // A BOARD RANKED BY PERCENTAGES (owner decision, 28 Nov 2026: "just show
-        // level"): before a certificate is held the card names only the level
-        // the mint would issue ("1st Place — Overall", "Participant"), with no
-        // score figure at all: neither the live points, which the board did not
-        // rank on, nor a percentage. Once one is held the card shows what that
-        // certificate holds (its frozen scoreLabel). A points board is unchanged.
-        const _levelOnly = !_held && _lb.percent === true;
+        // JUST THE LEVEL (owner decisions: 28 Nov 2026 "just show level" on a
+        // board ranked by percentages, widened 11 Dec 2026 to every
+        // certificate card, held or not): the card names the level ("1st
+        // Place — Overall", "Participant", or a held certificate's own label)
+        // with no score figure at all, neither points nor a percentage, and
+        // no Points tile. A held certificate keeps its issue date.
         const _levelWords = _isTop3 ? `${_ord} Place${_lb.ranking === 'overall' ? ' — Overall' : ''}` : 'Participant';
         const _thumb = `<div class="lb-cert-thumb${_isTop3 ? ` is-p${_place}` : ''}" data-look="signature" data-theme="dark" aria-hidden="true">
-            <span class="lb-cert-t">${_held && _held.label ? esc(_held.label) : _levelOnly ? esc(_levelWords) : (_isTop3 ? `Certificate of achievement · ${_ord} place` : 'Certificate of participation')}</span>
+            <span class="lb-cert-t">${_held && _held.label ? esc(_held.label) : esc(_levelWords)}</span>
             <span class="lb-cert-rule"><i></i></span>
             <span class="lb-cert-n">${esc(_who)}</span>
             <span class="lb-cert-e">${_compName}</span>
-            ${_levelOnly ? '' : `<span class="lb-cert-g">${_held && _held.scoreLabel ? esc(_held.scoreLabel) : `${esc(String(_held && _held.score != null ? _held.score : _ctaMe.score))} pts`}${_held && _held.dateLabel ? ` · ${esc(_held.dateLabel)}` : ''}</span>`}
+            ${_held && _held.dateLabel ? `<span class="lb-cert-g">${esc(_held.dateLabel)}</span>` : ''}
             <span class="lb-cert-med"></span>
           </div>`;
         const _shareLabel = _codesHidden ? (_held ? 'View certificate' : 'Generate certificate')
@@ -611,7 +605,6 @@ export async function loadLeaderboard(opts){
                  _held.emailedAt ? `Emailed to you on ${esc(fmtDt(new Date(_held.emailedAt), 'short'))}` : ''].filter(Boolean).join(' · ')}</p>` : ''}
             <div class="lb-cert-kpis">
               ${(!_lateOpenCta && !lateEntrantMe) ? `<div><span class="eyebrow">Rank</span><b class="bignum">${esc(String(_ctaMe.rank))}</b></div>` : ''}
-              ${_levelOnly ? '' : `<div><span class="eyebrow">Points</span><b class="bignum">${esc(String(_ctaMe.score))}</b></div>`}
               ${_ctaMe.solveTimeMs != null ? `<div><span class="eyebrow">Time</span><b class="bignum">${esc(_keepUnits(lbSolveTime(_ctaMe.solveTimeMs)))}</b></div>` : ''}
             </div>
           </div>`);

@@ -176,7 +176,7 @@ test.describe("the participant's certificate card names the certificate the mint
     // 1st on zero points: participation, by the card's own words.
     await expect(cta).toContainText("You took part in");
     await expect(cta).not.toContainText("You placed");
-    await expect(cta.locator(".lb-cert-t")).toHaveText("Certificate of participation");
+    await expect(cta.locator(".lb-cert-t")).toHaveText("Participant");
     // …and the podium names no certificate on any of the three places.
     await expect(page.locator("#podium-row .podium-cert"), "no medal certificate is named for zero or less").toHaveCount(0);
     await expect(page.locator("#podium-row .podium-slot"), "the podium still shows the three places").toHaveCount(3);
@@ -185,7 +185,7 @@ test.describe("the participant's certificate card names the certificate the mint
     current = pay(boardOf(300));
     await page.evaluate(() => window.loadLeaderboard({ silent: true }));
     await expect(cta).toContainText("You placed");
-    await expect(cta.locator(".lb-cert-t")).toHaveText("Certificate of achievement · 1st place");
+    await expect(cta.locator(".lb-cert-t")).toHaveText("1st Place");
     await expect(page.locator("#podium-row .podium-cert")).toHaveCount(3);
   });
 });
