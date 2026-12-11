@@ -1537,7 +1537,7 @@ export function openCompetitionForm(editId,opts){
       </label><span data-help="event.qualifying" data-help-label="Qualifying questions"></span></div>
       <p class="comp-form-reveal-hint">Four pick-one questions (team size, current scanner, evaluation timeline, follow-up). Every answer is accepted and scores no points; the event team's lead reports read them. You can edit or remove them afterwards.</p>
       ${_suggest?`<div id="comp-suggest" class="comp-suggest" aria-live="polite" data-kind="${esc(kind)}"><p class="comp-suggest-note">Finding questions in the Question bank…</p></div>`
-        :`<p class="comp-form-reveal-hint" id="comp-suggest-none">${_tplQ?`The template's ${_tplQ} question${_tplQ===1?'':'s'} come with it. `:''}Add more from the event's Questions section once it is created (+ Add from bank).</p>`}
+        :`<p class="comp-form-reveal-hint" id="comp-suggest-none">${_tplQ?`The template's ${_tplQ===1?'question comes':`${_tplQ} questions come`} with it. `:''}Add more from the event's Questions section once it is created (+ Add from bank).</p>`}
     </div>`;
   }
 

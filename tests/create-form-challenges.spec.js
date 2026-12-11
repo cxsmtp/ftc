@@ -12,8 +12,8 @@
 //     there afterwards.
 //   • From a template, the template's own question comes with the spawn (never
 //     sent a second time), and "Add the qualifying questions" comes ticked, in
-//     plain view, and is honoured through the spawn; suggestions left unticked
-//     send nothing.
+//     plain view, and is honoured through the spawn; a template that holds
+//     questions gets no suggestions.
 //   • A session row fits a 360 px phone.
 
 const { test, expect } = require("./isolated-test");
@@ -109,11 +109,10 @@ test.describe("Create form — no question picker; the event's one door", () => 
     await expect(q, "the qualifying box is offered on a template create, in plain view").toBeVisible();
     await expect(q, "and ticked").toBeChecked();
     await expect(form.locator("#comp-advanced #comp-add-qualifying"), "never under Advanced").toHaveCount(0);
-    // The suggestions this test does not want: untick every one (the library
-    // holds the template's question and others), so nothing is sent.
-    const sug = form.locator("#comp-suggest-list input[data-suggest-id]");
-    await expect(sug.first(), "PRECONDITION: the bank offers suggestions").toBeVisible({ timeout: 10000 });
-    for (const box of await sug.all()) await box.uncheck();
+    // A template that brings its own questions gets no suggestions: it keeps
+    // exactly those (CONTROL for the suggestions, tests/create-form-suggestions.spec.js).
+    await expect(form.locator("#comp-suggest"), "no suggestions beside a template's own questions").toHaveCount(0);
+    await expect(form.locator("#comp-suggest-none"), "the form says the template's question comes with it").toContainText("The template's question comes with it");
 
     let spawnReq = null;
     const posts = [];
@@ -128,7 +127,7 @@ test.describe("Create form — no question picker; the event's one door", () => 
     const ev = (await (await page.request.get("/api/admin/competitions")).json()).find((c) => c.name === evName);
     expect(ev, "the event exists").toBeTruthy();
     await expect.poll(async () => (await eventsOf(page, [inTpl.id]))[inTpl.id], { timeout: 10000 }).toContain(ev.id);
-    expect(posts, "the template's question is not assigned a second time, and no unticked suggestion is").toEqual([]);
+    expect(posts, "the template's question is not assigned a second time, and nothing else is").toEqual([]);
     const lib = await (await page.request.get("/api/admin/tasks")).json();
     const qual = lib.filter((t) => (t.tags || []).some((tg) => tg.startsWith("qualifying:")) && (t.competitions || []).some((c) => c.id === ev.id));
     expect(qual.length, "the four qualifying questions were made for the event").toBe(4);
