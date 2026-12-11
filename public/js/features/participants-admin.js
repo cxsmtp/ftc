@@ -2455,6 +2455,8 @@ export async function submitInvitations(){
     err.textContent=d.error||'Failed to send invitations.';err.style.display='block';return;
   }
 
+  // The open event's invitations list (features/event-invitations.js) re-reads.
+  document.dispatchEvent(new CustomEvent('admin:invitations-changed'));
   // Remove successfully processed emails from textarea, keep failed/existing/already-invited/already-assigned/undelivered ones
   const existingSet=new Set((d.existingEmails||[]).map(e=>e.toLowerCase()));
   const alreadyInvitedSet=new Set((d.alreadyInvited||[]).map(e=>e.toLowerCase()));

@@ -1124,6 +1124,16 @@
           </table>
         </div>
         <div id="participants-pagination" class="pagination"></div>
+        <section id="ws-invitations" class="ws-invitations" aria-labelledby="ws-invitations-title" hidden>
+          <div class="ws-inv-head help-label-row">
+            <h3 id="ws-invitations-title">Invitations</h3>
+            <span data-help="event.invitations" data-help-label="Invitations"></span>
+            <span id="ws-inv-summary" class="list-count" role="status" aria-live="polite" aria-atomic="true"></span>
+            <span class="p-toolbar-gap" aria-hidden="true"></span>
+            <button type="button" class="btn sm secondary" data-action="ws-inv-refresh">Refresh invitations</button>
+          </div>
+          <div id="ws-inv-body"></div>
+        </section>
         <div id="participants-selection-bar" class="selection-bar" style="display:none">
           <span id="selection-count">0 selected</span>
           <button class="btn sm" id="selection-bar-assign-btn">Assign to Events</button>

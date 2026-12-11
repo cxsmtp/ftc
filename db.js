@@ -1916,6 +1916,17 @@ for (const sql of [
 {
   const invCols = db.prepare("PRAGMA table_info(invitations)").all().map(c => c.name);
   if (!invCols.includes("invited_by_id")) db.exec("ALTER TABLE invitations ADD COLUMN invited_by_id TEXT");
+  // AN EVENT'S INVITATIONS LIST (owner decision, 10 Dec 2026; routes/invitations.js
+  // "the event's invitations"): Cancel and Re-send. `cancelled_at` marks a whole
+  // invitation cancelled (its `used_at` is stamped too, so every claim door, each
+  // of which asks `used_at IS NULL`, refuses it); `cancelled_competition_ids` the
+  // events whose part was cancelled (the list still shows it there, as
+  // Cancelled); `last_sent_at` when its mail was last attempted, the re-send
+  // cooldown's clock. Every send and both writes name them, so the ALTERs sit
+  // outside any catch: a swallowed failure would fail every invitation send.
+  if (!invCols.includes("cancelled_at")) db.exec("ALTER TABLE invitations ADD COLUMN cancelled_at TEXT");
+  if (!invCols.includes("cancelled_competition_ids")) db.exec("ALTER TABLE invitations ADD COLUMN cancelled_competition_ids TEXT NOT NULL DEFAULT '[]'");
+  if (!invCols.includes("last_sent_at")) db.exec("ALTER TABLE invitations ADD COLUMN last_sent_at TEXT");
 }
 
 // v6.18.16 — optimistic-concurrency token on competition_timeslots.
