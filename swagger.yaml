@@ -16209,6 +16209,95 @@ paths:
         "404": { description: "Event not found, or `no_certificate`." }
         "409": { description: "`certificate_email_in_flight` — a send for this certificate is already running; `account_inactive` — the holder's account is blocked, denied or not approved; `certificate_revoked` — the certificate was revoked while the email was being prepared; `mail_off` — email is off (no mail server is set). Nothing is sent." }
         "415": { $ref: '#/components/responses/UnsupportedMediaType' }
+  /api/admin/competitions/{id}/certificates/resend-bulk:
+    post:
+      tags: [Admin - Competitions]
+      summary: Re-send many certificate emails at once
+      description: >
+        Re-sends the congratulations email for many live certificates of the
+        event, each exactly as the single Resend does (the PDF attached, the
+        admin re-asked after each render, recorded on the holder's History as
+        `certificate_emailed` with `via: resend`), even when the event's
+        certificate email is switched off; like Resend it is not held by
+        maintenance mode or a failed boot check. `scope: selected` takes the
+        holders named in `userIds` (deduplicated; every live certificate each
+        holds in the event); `scope: unsent` takes every live certificate whose
+        email has not been delivered (none recorded, the last send failed, or
+        its outcome is unknown). Skipped before any render, each counted by
+        reason in `skipped`: `no_certificate` (no live certificate),
+        `account_inactive` (blocked, denied or not approved), `in_flight` (a
+        send already running), `opted_out` (the holder unsubscribed); a
+        certificate revoked while its PDF rendered counts as
+        `certificate_revoked`. At most 200 certificates per request (`limit`),
+        sent four at a time; an `unsent` request takes the oldest and says how
+        many remain (`remaining`). Waits up to 10 seconds: sends still running
+        then carry on and are counted in `deferred` (`emailsDeferred: true`),
+        so the counts are a floor. One bulk re-send per event at a time.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+              required: [scope]
+              properties:
+                scope: { type: string, enum: [selected, unsent] }
+                userIds:
+                  type: array
+                  maxItems: 200
+                  items: { type: string }
+                  description: "With `scope: selected` only."
+      responses:
+        default: { $ref: '#/components/responses/UnexpectedError' }
+        "500": { $ref: '#/components/responses/InternalError' }
+        "429": { $ref: '#/components/responses/TooManyRequests' }
+        "200":
+          description: The outcome, counted.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                properties:
+                  ok: { type: boolean }
+                  scope: { type: string, enum: [selected, unsent] }
+                  queued: { type: integer, description: Certificates whose email was started. }
+                  sent: { type: integer }
+                  failed: { type: integer }
+                  deferred: { type: integer, description: Sends still running at the deadline (not final). }
+                  notStarted: { type: integer }
+                  emailsDeferred: { type: boolean }
+                  remaining: { type: integer, description: "With `scope: unsent`, undelivered certificates left for another request." }
+                  limit: { type: integer }
+                  skipped:
+                    type: object
+                    properties:
+                      no_certificate: { type: integer }
+                      account_inactive: { type: integer }
+                      in_flight: { type: integer }
+                      opted_out: { type: integer }
+                      certificate_revoked: { type: integer }
+        "400": { description: "`resend_scope_invalid`, `user_ids_required`, `user_ids_not_accepted` (userIds with `scope: unsent`) or `too_many_certificates` (over `limit`)." }
+        "401": { description: "Not signed in, or `admin_session_ended` — the admin's session ended while the PDFs rendered; nothing more was sent." }
+        "403":
+          description: >-
+            `competitor_cannot_edit` — the caller competes in this event (see the
+            CompetitorCannotEdit response); `event_admin_out_of_scope` — not one of
+            the caller's events; `admin_access_revoked` — the admin lost access
+            while the PDFs rendered (the counts so far ride the answer; nothing
+            more was sent).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ForbiddenWithCompetitorLock' }
+        "404": { $ref: '#/components/responses/EventNotFound' }
+        "409": { description: "`certificate_resend_bulk_running` — a bulk re-send for this event is still running." }
+        "415": { $ref: '#/components/responses/UnsupportedMediaType' }
   /api/admin/competitions/{id}/certificates/reissue:
     post:
       tags: [Admin - Competitions]

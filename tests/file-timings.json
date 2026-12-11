@@ -80,6 +80,8 @@
   "certificate-mail-link-history.spec.js": 6.2,
   "certificate-name-notes.spec.js": 8.8,
   "certificate-pane-load-failure.spec.js": 3.8,
+  "certificate-resend-bulk-ui.spec.js": 10.5,
+  "certificate-resend-bulk.api.spec.js": 26.0,
   "certificate-scripts.api.spec.js": 10.6,
   "certificate-share-page.spec.js": 8.3,
   "certificate-surfaces.spec.js": 10.8,

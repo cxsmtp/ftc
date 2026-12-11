@@ -810,7 +810,11 @@ the event's History says **Team report given up**.
 ### Certificates
 
 Your event's **Certificates** section lists the certificates it has issued, with
-PDF and PNG downloads and a **Re-send** for the congratulations email (every PDF
+PDF and PNG downloads and a **Re-send** for the congratulations email; to email
+many at once, tick their rows and press **Re-send email**, or press **Re-send to
+everyone not yet emailed** (never sent, failed or delivery unknown); each asks
+first and then says how many were emailed, failed, still sending or skipped and
+why. You cannot re-send on an event you compete in (every PDF
 download is recorded on the event's **History**; one through the email's link
 says it *may be a mail scanner*, since those open every link in an email), and shows
 the event's certificate design (wording, colours, what is shown, the email) with

@@ -890,7 +890,16 @@ and it works with the congratulations email switched off; a delivery cut short
 by a restart reads **Delivery unknown**, and Re-send is how to be sure). An
 email not sent because the holder's account was blocked, denied or no longer
 approved reads **Not emailed**, and **Re-send** refuses such a holder with that
-reason. A
+reason. To email many at once, tick their rows (or **Select all**) and press
+**Re-send email** in the bar that appears, or press **Re-send to everyone not
+yet emailed**, which takes every certificate whose email was never sent, failed
+or reads **Delivery unknown**. Each asks first, naming how many will be emailed,
+then sends each certificate exactly as **Re-send** does (also with the email
+switched off) and says how many were emailed, failed or are still sending (not
+final), and how many were skipped and why: unsubscribed, account blocked, denied
+or not approved, already being sent, or revoked meanwhile. At most 200 go per
+press, four at a time; when more are waiting the message says so and you press
+again. A
 superadmin also has **Revoke** on each certificate and, on a revoked one,
 **Issue again**: a new certificate from the event's current results, with a new
 code, while the revoked one keeps saying it was revoked. Certificates never
