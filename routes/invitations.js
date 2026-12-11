@@ -117,7 +117,11 @@ function linkRevealableFor(req, compIds, groupIds) {
 // every claim door — the registration link, the live-invitation lookup by
 // address, the sign-in claim, each asking `used_at IS NULL` — refuses it; for a
 // role scoped to its events that needs every group it names to be one they may
-// write (the groups go with it), else 409. A joined (claimed) invitation is not
+// write (the groups go with it), else 409. A PART cancel also takes off the
+// invitation every group it names that is bound to THIS event (owner decision,
+// 11 Dec 2026: else the claim adds the person to that group and group sync
+// enrols them in the event cancelled for them), under the same write rule; its
+// groups bound only to other events stay. A joined (claimed) invitation is not
 // cancelled: the person is a member, and removal is the participant's row.
 //
 // RE-SEND mails the invitation again through the one mail builder
@@ -135,6 +139,16 @@ const EVENT_INVITATIONS_SQL =
 
 function _idList(text) {
   try { const v = JSON.parse(text || "[]"); return Array.isArray(v) ? v.filter(x => typeof x === "string") : []; } catch (_) { return []; }
+}
+
+/** The invitation's groups a cancel of `compId` takes away: all of them when
+ *  the invitation names no other event (`whole`), else those bound to `compId`. */
+function _groupsCancelTakes(inv, compId, whole) {
+  const gids = _idList(inv.group_ids);
+  if (whole || !gids.length) return gids;
+  const bound = new Set(db.prepare("SELECT group_id FROM competition_groups WHERE competition_id=? AND group_id IN (SELECT value FROM json_each(?))")
+    .all(compId, JSON.stringify(gids)).map(r => r.group_id));
+  return gids.filter(g => bound.has(g));
 }
 
 /** The invitation's state FOR THIS EVENT: waiting, undelivered, opted_out, joined or cancelled. */
@@ -1045,7 +1059,7 @@ app.get("/api/admin/competitions/:id/invitations", requireAdmin, (req, res) => {
     else if (cooldown > 0) resendRefusal = `Sent less than ${INVITATION_RESEND_MIN_MS / 60000} minutes ago. Try again later.`;
     let cancelRefusal = null;
     if (!live) cancelRefusal = status === "joined" ? "This person has already joined: remove them from the event instead." : "Already cancelled.";
-    else if (whole && _idList(inv.group_ids).some(gid => groupWriteDenied(req, gid))) cancelRefusal = "It also adds the person to a group you do not manage: ask an administrator to cancel it.";
+    else if (live && _groupsCancelTakes(inv, comp.id, whole).some(gid => groupWriteDenied(req, gid))) cancelRefusal = "It also adds the person to a group you do not manage: ask an administrator to cancel it.";
     return {
       key: capabilityFingerprint(inv.id, "if_"),
       email: inv.email,
@@ -1085,7 +1099,8 @@ app.post("/api/admin/competitions/:id/invitations/:key/cancel", requireAdmin, de
   const compIds = _idList(inv.competition_ids);
   const others = compIds.filter(c => c !== comp.id);
   const whole = !others.length;
-  if (whole && _idList(inv.group_ids).some(gid => groupWriteDenied(req, gid))) {
+  const takenGroups = _groupsCancelTakes(inv, comp.id, whole);
+  if (takenGroups.some(gid => groupWriteDenied(req, gid))) {
     return res.status(409).json({ error: "This invitation also adds the person to a group you do not manage, so cancelling it would take that away too. Ask an administrator to cancel it.", code: "invitation_groups_outside_scope" });
   }
   const actor = getAdminIdentity(req);
@@ -1098,19 +1113,23 @@ app.post("/api/admin/competitions/:id/invitations/:key/cancel", requireAdmin, de
     const r = whole
       ? db.prepare("UPDATE invitations SET used_at=?, cancelled_at=?, cancelled_competition_ids=? WHERE id=? AND used_at IS NULL AND competition_ids=?")
           .run(nowIso, nowIso, JSON.stringify(cancelledIds), inv.id, inv.competition_ids)
-      : db.prepare("UPDATE invitations SET competition_ids=?, cancelled_competition_ids=? WHERE id=? AND used_at IS NULL AND competition_ids=?")
-          .run(JSON.stringify(others), JSON.stringify(cancelledIds), inv.id, inv.competition_ids);
+      : db.prepare("UPDATE invitations SET competition_ids=?, cancelled_competition_ids=?, group_ids=? WHERE id=? AND used_at IS NULL AND competition_ids=? AND group_ids IS ?")
+          .run(JSON.stringify(others), JSON.stringify(cancelledIds),
+            JSON.stringify(_idList(inv.group_ids).filter(g => !takenGroups.includes(g))),
+            inv.id, inv.competition_ids, inv.group_ids);
     if (!r.changes) { changed = true; return; }
     recordCompetitionEvent(comp.id, "invitation_cancelled", actor, {
       invitation_fp: capabilityFingerprint(inv.id, "if_"), email: inv.email,
-      cancelled: whole ? "invitation" : "this_event", ...reqContext(req),
+      cancelled: whole ? "invitation" : "this_event",
+      ...(!whole && takenGroups.length ? { groups_removed: takenGroups.length } : {}),
+      ...reqContext(req),
     });
   });
   runTxnWithMirrorBuffer(() => txn.immediate());
   if (changed) return res.status(409).json({ error: "This invitation changed while you were looking at it. Reload the list and try again.", code: "invitation_changed" });
   // A waiting account's "waiting for" (People) reads the live invitation.
   invalidateAdminParticipantsCache();
-  res.json({ ok: true, cancelled: whole ? "invitation" : "this_event" });
+  res.json({ ok: true, cancelled: whole ? "invitation" : "this_event", ...(!whole && takenGroups.length ? { groups_removed: takenGroups.length } : {}) });
 });
 
 app.post("/api/admin/competitions/:id/invitations/:key/resend", requireAdmin, destructiveAdminLimit, csrfProtection, async (req, res) => {

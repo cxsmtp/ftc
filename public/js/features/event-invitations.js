@@ -180,7 +180,7 @@ export async function cancelInvitation(key) {
   const others = Number((row.other_events || []).length + (row.other_events_withheld || 0)) || 0;
   const message = row.cancel_removes_whole
     ? `<strong>${esc(row.email)}</strong> can no longer use this invitation. If they sign up or sign in later, they are not added to this event by it.`
-    : `This event is taken out of the invitation to <strong>${esc(row.email)}</strong>. It stays open for the ${others === 1 ? 'other event' : `${esc(String(others))} other events`} it names.`;
+    : `This event is taken out of the invitation to <strong>${esc(row.email)}</strong>. It stays open for the ${others === 1 ? 'other event' : `${esc(String(others))} other events`} it names; any of its groups linked to this event come off it too.`;
   const ok = await showModal({ title: 'Cancel this invitation?', message, confirmText: 'Cancel invitation', cancelText: 'Keep it', confirmClass: 'danger' });
   if (!ok) return;
   _busy.add(key); _render();
@@ -188,7 +188,11 @@ export async function cancelInvitation(key) {
   try { r = await _post(`/api/admin/competitions/${encodeURIComponent(id)}/invitations/${encodeURIComponent(key)}/cancel`); }
   finally { _busy.delete(key); }
   if (!r.ok) showToast(r.d.error || 'Could not cancel the invitation. Nothing was changed.', 'error');
-  else showToast(r.d.already_cancelled ? 'That invitation was already cancelled.' : `Invitation to ${row.email} cancelled.`, 'success');
+  else {
+    const g = Number(r.d.groups_removed) || 0;
+    const groups = g ? ` ${g === 1 ? 'A group' : `${g} groups`} linked to this event came off it too.` : '';
+    showToast(r.d.already_cancelled ? 'That invitation was already cancelled.' : `Invitation to ${row.email} cancelled.${groups}`, 'success');
+  }
   loadEventInvitations();
 }
 

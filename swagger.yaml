@@ -20,7 +20,7 @@ info:
     - Each operation's `security` is the authority on what it needs. Most require a signed-in session (`sessionAuth`) and, when they change state, a CSRF token as well. The public sign-in and sign-up operations need only the CSRF token, which is bound to the anonymous session cookie GET /api/csrf-token minted, so that cookie must be sent back with it. No GET checks a CSRF token. A few public operations need neither (`security: []`).
 
     - The built-in superadmin password is auto-generated on each server startup and logged to the console. After 10 consecutive failed login attempts **globally** (15-minute sliding window) the password is regenerated and re-logged. The counter is global rather than per-IP, so a distributed brute force can't sit below a per-IP threshold and never trip rotation. A successful login resets the counter. A 10-minute global rotation cooldown caps rotations at six per hour so sustained attacks can't keep the operator chasing a new password.
-  version: 9.4.1
+  version: 9.4.2
   contact:
     name: Hack Arena
 
@@ -13703,12 +13703,15 @@ paths:
       description: >-
         Takes this event out of the invitation. An invitation that names other
         events stays live for them (this event is recorded in its cancelled
-        events), so an organiser never cancels another organiser's part. One that
+        events), so an organiser never cancels another organiser's part, and every
+        group it names that is bound to this event is taken off it too (else the
+        claim would add the person to that group and group sync would enrol them
+        here; `groups_removed` counts them). One that
         names only this event is cancelled whole: every claim door (its
         registration link, the sign-up's live-invitation lookup by address, the
-        sign-in claim of an existing account) refuses it from then on; for a role
-        scoped to its events that needs every group it names to be one they may
-        write, else 409 `invitation_groups_outside_scope`. A joined invitation is
+        sign-in claim of an existing account) refuses it from then on. For a role
+        scoped to its events every group the cancel takes away must be one they
+        may write, else 409 `invitation_groups_outside_scope`. A joined invitation is
         refused 409 `invitation_already_claimed` (remove the participant instead);
         a cancelled one answers `already_cancelled: true`. A re-invite racing the
         cancel answers 409 `invitation_changed`. Scope before existence, then the
@@ -13737,6 +13740,7 @@ paths:
                   ok: { type: boolean }
                   cancelled: { type: string, enum: [invitation, this_event] }
                   already_cancelled: { type: boolean }
+                  groups_removed: { type: integer, description: "Present on a part cancel that took groups bound to this event off the invitation." }
   /api/admin/competitions/{id}/invitations/{key}/resend:
     post:
       tags: [Admin - Invitations]

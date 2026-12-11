@@ -6,6 +6,12 @@ differently and what visible breakage was fixed. A version that changed nothing
 you or a participant would notice is not listed, so the version in the header
 is sometimes newer than the top entry.
 
+## 9.4.2 — 11 December 2026
+
+### New and changed
+
+- **Cancelling an event also drops its groups.** For organisers: cancelling your event from an invitation that names other events also takes off it any group linked to your event, so the person cannot join through it.
+
 ## 9.4.1 — 11 December 2026
 
 ### New and changed
