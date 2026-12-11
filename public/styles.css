@@ -5325,6 +5325,8 @@ body.mcf #qa-playbar{display:none!important}
 .ic-why{flex-basis:100%;color:var(--muted);font-size:var(--fs-13)}
 .ic-row-revoked td{text-decoration:line-through;text-decoration-color:var(--muted)}
 .ic-row-revoked td.ic-acts{text-decoration:none}
+.ic-bulk{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 12px}
+.ic-why-bulk{margin:0 0 12px}
 
 /* Rankings: the top three's certificates */
 .rk-certs{padding:16px 18px;margin-bottom:16px}

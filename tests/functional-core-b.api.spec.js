@@ -8795,6 +8795,10 @@ test.describe("Docs hygiene", () => {
       "/api/admin/competitions/:id/certificates/resend": "its writes happen in lib/certificate-dispatch.js: the ledger " +
         "claim runs synchronously before the callee's first await, and the send itself waits on a PDF render, after " +
         "which the callee runs the route's `recheck` (adminAuthzDenied(req)) synchronously and sends nothing on a refusal",
+      "/api/admin/competitions/:id/certificates/resend-bulk": "the single Resend's shape, once per certificate: each " +
+        "send is lib/certificate-dispatch.js resendCertificateEmail, whose ledger claim runs synchronously before its first " +
+        "await and which runs the route's `recheck` (adminAuthzDenied(req)) synchronously after its PDF render, sending " +
+        "nothing on a refusal; the first refusal stops every send not yet started (tests/certificate-resend-bulk.api.spec.js)",
       "/api/admin/competitions/:id/certificates/reissue": "its certificate is written by routes/badge.js " +
         "_autoIssueCertificate, which awaits the render and then, inside its write transaction and before the INSERT, runs " +
         "the route's `reissue.recheck` (adminAuthzDenied at certificates.revoke, the superadmin tier) and writes nothing on " +
