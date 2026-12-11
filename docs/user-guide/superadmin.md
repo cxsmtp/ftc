@@ -1360,6 +1360,28 @@ email** card instead.
 the values in the form, before anything is saved, and shows the server's answer
 if it refuses. **Save** asks first, then sends all email through the new server
 at once, with no restart; mail already on its way finishes on the old one.
+
+### When no mail server is set: email is off
+
+A server started with no mail server (none saved here and none in its
+environment) still runs, with **email off**: nothing is sent. The admin panel
+shows a banner, **Email is off: no mail server is set**, with a **Set up email**
+button that opens this card, which says the same. While email is off:
+
+- every email is recorded as not sent (`mail_off`) on History or the Audit page;
+  an invitation is listed as undelivered with its link to share by hand, and
+  **Send test email**, **Email sign-in code**, **Resend** and **Send now** say
+  that email is off and send nothing;
+- certificates (their automatic issue included), event team reports and start
+  reminders wait, and go out once a mail server is saved; participants can
+  still collect a certificate themselves;
+- nobody can sign in with an emailed code: the sign-in card tells them the site
+  cannot send email yet. You sign in as the built-in superadmin with its
+  password, and a participant at a desk who has never signed in can be shown a
+  code with **Show sign-in code**.
+
+Save a mail server here and email is on at once, with no restart; the banner
+goes.
 **Remove saved settings** goes back to the server's environment (offered only
 while the environment names a server). Each save is recorded in the Audit log
 with the fields it changed (never the password or username).

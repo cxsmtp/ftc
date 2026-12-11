@@ -879,7 +879,7 @@ export async function loadSystemHealthCard(){
       ['Database tables',d.database_schema_ok===true?'Complete':'Incomplete — see the server log'],
       ...(su?[['Database size',typeof d.database_size_mib==='number'?`${d.database_size_mib} MiB (with its write-ahead log)`:'Could not be read']]:[]),
       ['Maintenance mode',d.maintenance===true?'On':'Off'],
-      ['Mail relay',`${_yesNo(d.smtp_healthy,'Answering','Not answering')}${d.smtp_checked_at?` (checked ${fmtDt(d.smtp_checked_at,'long')})`:''}`],
+      ['Mail relay',d.mail_configured===false?'Off: no mail server is set, so no email is sent':`${_yesNo(d.smtp_healthy,'Answering','Not answering')}${d.smtp_checked_at?` (checked ${fmtDt(d.smtp_checked_at,'long')})`:''}`],
     ]],
     ['Storage and backups',[
       ['Data volume',gib(d.data_free_gib)],
@@ -1245,7 +1245,7 @@ function _renderSmtpCard(d){
     h+=`<p class="settings-warning" role="alert">The password saved in the app cannot be read on this server (its key file is not part of backups, so a restore or a move to another server loses it). ${d.in_use&&d.in_use.source==='environment'?'Email is going through the server’s environment settings meanwhile.':'Email is being sent without it and will likely fail.'} ${d.can_edit?'Enter the password again below and save.':'Ask a superadmin to enter it again.'}</p>`;
   }
   h+=u?`<dl class="settings-facts-list smtp-facts">${rows.map(([k,v,s])=>`<div><dt>${esc(k)}</dt><dd>${esc(v)} ${_smtpSourceTag(s)}</dd></div>`).join('')}<div><dt>Last check</dt><dd class="${health}">${esc(_smtpHealthText(d.health))}</dd></div></dl>`
-       :'<p class="settings-warning">No mail server is configured.</p>';
+       :'<p class="settings-warning" id="smtp-mail-off">Email is off: no mail server is set, so nothing is being sent (sign-in codes, invitations, certificates and reports wait or go undelivered). Set one below to turn email on, at once and without a restart.</p>';
   // ONE test send for the server in use (POST /api/admin/test-email, ops.email),
   // under its facts and its one relay status (Last check above). The form below
   // keeps "Test with these values" for values not saved yet. The address typed
@@ -1318,7 +1318,7 @@ export async function smtpSave(){
   if(!ok)return;
   const out=await _smtpSend('PUT','/api/admin/smtp-settings',{...v,expectedVersion:_smtpView?_smtpView.version:null});
   if(!out)return;
-  if(out.r.ok&&out.d&&out.d.ok){ showToast('Mail server saved. Email now goes through it.','success'); _renderSmtpCard(out.d); return; }
+  if(out.r.ok&&out.d&&out.d.ok){ showToast('Mail server saved. Email now goes through it.','success'); _renderSmtpCard(out.d); refreshAdminBanners(); return; }
   _smtpRefused(out.d,out.r.status,'The mail server was not saved');
 }
 export async function smtpRemove(){
@@ -1342,7 +1342,8 @@ export async function loadEmailCard(){
   const d=await fetchJsonObject('/api/admin/alerts');
   if(mySeq!==_emailSeq)return;
   if(!d){ setSafeHtml(status,'Could not check the mail relay. Send a test to find out.'); status.className='settings-help'; return; }
-  if(d.smtp_healthy===true){ setSafeHtml(status,'The mail relay answered its last check.'); status.className='settings-help settings-relay-ok'; }
+  if(d.mail_configured===false){ setSafeHtml(status,'Email is off: no mail server is set, so nothing is being sent.'); status.className='settings-help settings-relay-bad'; }
+  else if(d.smtp_healthy===true){ setSafeHtml(status,'The mail relay answered its last check.'); status.className='settings-help settings-relay-ok'; }
   else if(d.smtp_healthy===false){ setSafeHtml(status,'The mail relay failed its last check — sign-in codes and invitations may not arrive.'); status.className='settings-help settings-relay-bad'; }
   else { setSafeHtml(status,'The mail relay has not been checked since the last restart.'); status.className='settings-help'; }
 }
@@ -1677,6 +1678,15 @@ function _wdFocusIfPending(){
 // (the admin-crossnav rule: the nav highlight, the pane list and the loader in
 // one place) and asks the card's loader to take focus once it has rendered —
 // focusing before the rows land would put the admin on an empty card.
+// The mail-off banner's "Set up email" (admin-alerts.js `_renderSmtpBanner`):
+// Settings, on its Email (SMTP) section.
+export function openEmailSettings(){
+  const btn=document.querySelector('[data-action="admin-tab"][data-tab-id="admin-settings-tab"]');
+  if(!btn)return;
+  selectSettingsSection('email');
+  btn.click();
+}
+
 export function openCxoneWithdrawalsReview(){
   const btn=document.querySelector('[data-action="admin-tab"][data-tab-id="admin-settings-tab"]');
   if(!btn)return;

@@ -429,6 +429,8 @@ module.exports = function register(app) {
     const dataRefusal = _reportDataRefusal(req, { crm: _sendCarriesFile(persona, members) });
     if (dataRefusal) return res.status(403).json(dataRefusal);
     if (require("../lib/competitions").isDryRunCompetition(comp.id)) return res.status(409).json({ error: "This event is tagged as a test or dry run, so its reports are not sent.", code: "team_dry_run" });
+    // Mail off (no relay in force): nothing could go, so nothing is tried or recorded.
+    if (!require("../lib/email").mailConfigured()) return res.status(409).json({ error: "Email is off on this server (no mail server is set), so no report can be sent. A superadmin can set one in Settings → Email (SMTP).", code: "mail_off" });
     const _authz = adminAuthzDenied(req);
     if (_authz) { const { status, ...body } = _authz; return res.status(status).json(body); }
     // One Send now per event at a time: a second press while the first is still

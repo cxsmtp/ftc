@@ -1414,6 +1414,7 @@ function _openProfileCompletionGate(missingFields){
 // step never claims a code was sent: it says when one is on its way, and names
 // the addresses that get nothing (a personal address with no invitation).
 const SC_ON_ITS_WAY='If this address can sign in or sign up, a code is on its way.';
+const SC_MAIL_OFF="This site cannot send email yet (no mail server is set), so no sign-in code was sent. Ask an organiser for help.";
 const SC_PERSONAL="Personal addresses (Gmail, Outlook…) can't open an account without an invitation.";
 function _signinCodeBody(sentTo, already){
   // `already`: Continue for an address whose code is still live sends nothing
@@ -1601,6 +1602,17 @@ export async function sendSignInCode(email, opts){
     if(document.getElementById('signin-code-overlay'))_scErr(msg);
     else if(err){err.textContent=msg;err.style.display='block';}
     if(rq.status!==429)loadCsrfToken().catch(e=>console.warn('CSRF token refresh failed',e));
+    return false;
+  }
+  // MAIL OFF: the server has no mail server set, so nothing was sent to anyone.
+  // The answer says so for every address alike (it is the platform's state, not
+  // the address's), so the card says it plainly instead of "a code is on its
+  // way", and no send is remembered.
+  const rd=await rq.json().catch(()=>null);
+  if(rd&&rd.mail_off===true){
+    const msg=SC_MAIL_OFF;
+    if(document.getElementById('signin-code-overlay'))_scErr(msg);
+    else{const err=document.getElementById('login-error');if(err){err.textContent=msg;err.style.display='block';}}
     return false;
   }
   _noteSend(email);

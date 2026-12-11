@@ -749,7 +749,11 @@ duration, attempts, answers, sign-up fields and the rest, with a note naming the
 template and how many questions come with it. Change anything you like, then
 **Create event**: the event is made with the template's questions, tags and
 join-link settings, your changes are applied on top, and it opens in its
-workspace, ready to share. A question you may not see is left out and counted,
+workspace, ready to share. A Competition template's sessions come as the form's
+session rows, each its offset after the start you choose: change, add or remove
+rows as you like, and the event gets exactly the rows you leave, each keeping
+the questions the template asks in it (a question asked only in a row you
+removed is asked in every session). A question you may not see is left out and counted,
 and a question that could not be copied is named with the reason — among them
 one held by an event you compete in, which the form shows unticked, marked
 **Left out: you compete in an event that holds it**. If one of
@@ -791,12 +795,22 @@ to lose:
 The editor groups the settings as **Basics** (name, description,
 event type, tags), **Joining** (join link and QR, late entries,
 and the sign-up fields), **Play** (how long it runs, attempts per question,
-staff compete, Checkmarx One accounts), **Scoring & boards**, **Questions**
+staff compete, Checkmarx One accounts), **Scoring & boards**, **Sessions**
+(for a Competition run in sittings: each session's name, when it **Starts
+after** the event's start in minutes, how long it **Runs for**, with buttons to
+move it up or down or remove it, and **+ Add session**, which adds one starting
+as the latest ends; the first starts with the event, at 0 minutes; two or more,
+or none), **Questions**
 (pick a **Topic**, as the Question bank's filter does, or **No topic**, and
 narrow it by title; each result names its topic; **Add all shown** adds every
 question listed; they are listed in the order an event
 numbers them, by difficulty and then title, which is the order participants
-meet them in) and **Certificates**, with a live **Summary** beside them.
+meet them in; with two or more sessions each question has an **Asked in** row
+of boxes, one per session, all ticked unless it is asked only in some, and at
+least one stays ticked) and **Certificates**, with a live **Summary** beside them.
+A type without sessions shows the **Sessions** section switched off with the
+reason and saves none; changing back to a Competition finds them again. Removing
+a session puts a question asked only there back into every session.
 **New template** opens with no event type chosen: pick one, as **Create
 template** is refused until you do. An option the chosen type
 cannot use is shown switched off, with the reason, and is never saved. The join
@@ -818,10 +832,13 @@ cannot add questions there; the template keeps the questions it does not
 remove. You can also save a running event as a template from its workspace:
 **⋯ → Save as template** keeps its type, settings, tags and questions (its
 planned length, also after **End Now**), never its people, scores, dates or
-qualifying questions. A template has no sessions, so a Competition's sessions,
-and the sessions each question was chosen for, are left behind; the dialog and
-the confirmation name them, and each event made from the template gets its
-sessions added afresh. A template never holds a Checkmarx One key, so an event
+qualifying questions. A Competition's sessions are kept too, as planned, with
+the sessions each question is asked in: the dialog says so, and the message that
+confirms it counts them. A session that was cut to no length (and whose plan is
+no longer known) is left out and named; if that leaves a question none of its
+sessions, it is asked in every session, and the message names that too. A
+template holds two or more sessions or none, so a single session left is not
+kept. A template never holds a Checkmarx One key, so an event
 that creates accounts with its own key gives a template with Checkmarx One
 accounts off; the dialog and the message that confirms it say so. **Save as
 template** refuses a question held by an event you compete in, naming it. An event admin can spin up templates but not make or change
@@ -842,7 +859,7 @@ when they go forward is refused, as the event form refuses it.
 
 In detail, a clone takes the settings on the event's form, the tags, the same
 questions and — for a Competition — its sessions, the first at the new start and
-the rest keeping their spacing; a pinned late-entry deadline keeps its distance
+the rest keeping their spacing, each asking the same questions as before; a pinned late-entry deadline keeps its distance
 from the end. An
 event ended early with **End Now** is copied as it was planned: the length it was
 set to run for, not the time it ran, and a pinned late-entry deadline as far
@@ -869,7 +886,9 @@ staff compete, one held by an event you compete in — is left out and named wit
 the reason in the message that confirms the copy, rather than failing it; one you may not see is counted, not
 named. The same message names the trusted network IPs, the Checkmarx One
 accounts turned off, the Checkmarx One group or a pinned late-entry deadline when
-the copy leaves them behind, and any session it could not copy.
+the copy leaves them behind, and any session it could not copy (a session cut
+to no length whose plan is no longer known), with any question that was asked
+only there and is therefore asked in every session of the copy.
 
 The new event opens in its workspace. An event admin can clone an event they
 organise and becomes the organiser of the copy. You cannot clone an event you
@@ -890,7 +909,16 @@ and it works with the congratulations email switched off; a delivery cut short
 by a restart reads **Delivery unknown**, and Re-send is how to be sure). An
 email not sent because the holder's account was blocked, denied or no longer
 approved reads **Not emailed**, and **Re-send** refuses such a holder with that
-reason. A
+reason. To email many at once, tick their rows (or **Select all**) and press
+**Re-send email** in the bar that appears, or press **Re-send to everyone not
+yet emailed**, which takes every certificate whose email was never sent, failed
+or reads **Delivery unknown**. Each asks first, naming how many will be emailed,
+then sends each certificate exactly as **Re-send** does (also with the email
+switched off) and says how many were emailed, failed or are still sending (not
+final), and how many were skipped and why: unsubscribed, account blocked, denied
+or not approved, already being sent, or revoked meanwhile. At most 200 go per
+press, four at a time; when more are waiting the message says so and you press
+again. A
 superadmin also has **Revoke** on each certificate and, on a revoked one,
 **Issue again**: a new certificate from the event's current results, with a new
 code, while the revoked one keeps saying it was revoked. Certificates never
@@ -3416,6 +3444,37 @@ invitee joins as one if they register before its late-entry deadline.
 
 ![Invite Participants dialog](../screenshots/admin/16-invite-dialog.png)
 
+### An event's invitations
+
+Inside an event, its **Participants** section ends with an **Invitations** list:
+everyone invited to that event by email, who invited them, when it was sent, and
+where each invitation stands — **Waiting** (sent, not used yet), **Not
+delivered** (the mail server did not take its last email), **Opted out of
+email** (the address unsubscribed, so nothing is sent to it), **Joined** (used)
+or **Cancelled**. Invitations do not expire. Another event the same invitation
+names is listed beside it; an organiser limited to their own events sees only
+their events named and the rest counted. The list sorts and filters by any
+column, like every table, and **Refresh invitations** reads it again; it is not
+on the cross-event **People** page.
+
+- **Re-send** emails the same invitation again, with the same link. It is not
+  offered within 10 minutes of its last email (the row says so), nor to an
+  address that opted out of email. When the mail server does not take it, the
+  dialog gives you the invitation's link to pass on yourself — unless the
+  invitation also names an event or group that is not yours, when only an
+  administrator gets the link.
+- **Cancel** takes this event out of the invitation. An invitation that names
+  only this event can then no longer be used at all: its link, signing up with
+  the address and signing in no longer add the person to anything through it.
+  One that names other events too stays open for them. A joined invitation
+  cannot be cancelled: remove the person from the event instead. An organiser
+  limited to their own events cannot cancel an invitation that also adds the
+  person to a group they do not manage.
+
+Both need the right to invite people, and neither is offered to somebody
+competing in the event (the row says why). Each is recorded on the event's
+History.
+
 ### Searching and filtering
 
 Every list tab (Events, Questions, Participants, Submissions, Logs)
@@ -4738,7 +4797,8 @@ beside them: press it for a one- or two-sentence explanation, or turn on
 
 An administrator's **Settings** tab holds the platform **certificate design**,
 the **mail server** email goes through (read-only: only a superadmin can change
-it), the **event history retention**, the open **blocked-address alerts**, the
+it; with none set, email is off and a banner on the panel says so until a
+superadmin sets one), the **event history retention**, the open **blocked-address alerts**, the
 **CxOne API audit** (every call the platform made to Checkmarx One, with its
 outcome), **About & health** (what is running and how the server is, without the
 details only a superadmin sees, and the newest release notes), the [staff

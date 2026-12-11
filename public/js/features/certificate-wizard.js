@@ -30,6 +30,7 @@ import { certificateDesignOffered, adminCan } from "../ui/nav.js"; // adminCan: 
 
 // The designer's "?" tips (ui/help-tips.js), registered when it first renders.
 export const CERT_HELP_TIPS = {
+  "cert.resendBulk": "Emails the certificate again to every holder whose email has not been delivered: never sent, failed or with an unknown outcome. Anyone unsubscribed, blocked, denied or not approved is skipped. To choose holders yourself, tick their rows and use Re-send email.",
   "cert.scope": {
     default: "The platform design applies to every event; an event's own design overrides it field by field. Saved changes reach certificates already issued the next time they are downloaded.",
     event_admin: "Only an administrator can change a design. You can preview each certificate and download the preview.",
@@ -558,6 +559,52 @@ export async function resendCertificateEmail(compId, userId) {
   return true;
 }
 
+// BULK RE-SEND (owner decision, 10 Dec 2026): POST …/certificates/resend-bulk,
+// `{scope:"selected", userIds}` (the ticked holders) or `{scope:"unsent"}` (every
+// live certificate whose email has not been delivered: none recorded, failed or
+// unknown). The same send as one Re-send, so the same skips; the answer counts
+// every outcome, and the toast speaks each count (sends still running at the
+// 10 s deadline are "not final").
+const _BULK_SKIP_WORDS = {
+  opted_out: 'unsubscribed',
+  account_inactive: 'account blocked, denied or not approved',
+  in_flight: 'already being sent',
+  certificate_revoked: 'revoked meanwhile',
+  no_certificate: 'no live certificate',
+};
+// Mirrors the server's `unsent` set (routes/badge.js `_awaitingEmail`).
+export function certificateAwaitingEmail(c) {
+  if (!c || c.revoked) return false;
+  const st = c.emailStatus && c.emailStatus.status;
+  return !st || st === 'failed' || st === 'unknown';
+}
+export function bulkResendSummary(d) {
+  const parts = [];
+  parts.push(`${d.sent || 0} emailed`);
+  if (d.failed) parts.push(`${d.failed} failed (recorded on their History; try again later)`);
+  if (d.deferred) parts.push(`${d.deferred} still sending (not final)`);
+  const sk = d.skipped || {};
+  const skips = Object.keys(_BULK_SKIP_WORDS).filter(k => sk[k]).map(k => `${sk[k]} ${_BULK_SKIP_WORDS[k]}`);
+  if (d.notStarted) skips.push(`${d.notStarted} not started`);
+  let msg = `Certificate emails: ${parts.join(', ')}.`;
+  if (skips.length) msg += ` Skipped: ${skips.join(', ')}.`;
+  if (d.remaining) msg += ` ${d.remaining} more still to send (at most ${d.limit || 200} at a time): re-send again.`;
+  return msg;
+}
+export async function resendCertificateEmailsBulk(compId, body) {
+  let r = null, d = {};
+  try { r = await fetch(`/api/admin/competitions/${encodeURIComponent(compId)}/certificates/resend-bulk`, { method: 'POST', headers: { ...csrfHeaders(), 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); d = await r.json().catch(() => ({})); } catch (_) { r = null; }
+  if (!r) { showToast('Could not reach the server. Nothing was re-sent from this page; check the Email column before trying again.', 'error'); return false; }
+  if (!r.ok) {
+    const done = Number.isFinite(d.sent) ? ` ${bulkResendSummary(d)}` : '';
+    showToast(`${d.error || 'Could not re-send the certificate emails.'}${done}`, 'error');
+    return Number.isFinite(d.sent);
+  }
+  const bad = (d.failed || 0) > 0 && !d.sent;
+  showToast(bulkResendSummary(d), bad ? 'error' : (d.failed || d.deferred) ? 'info' : 'success', { life: 9000 });
+  return true;
+}
+
 // REVOKE and ISSUE AGAIN (operator ruling, 17 Nov 2026): issued certificates never
 // change by themselves, so a placing a revive moved is corrected by revoking the
 // certificate and issuing a new one from the event's current results. Both are the
@@ -598,6 +645,7 @@ function _holder(c) { return c.name || c.nickname || 'Participant'; }
 
 export async function renderIssuedCertificates(box, { compId, readOnly = false } = {}) {
   if (!box) return;
+  registerHelpTips(CERT_HELP_TIPS);
   const seq = (box._icSeq = (box._icSeq || 0) + 1);
   setSafeHtml(box, '<p class="ws-empty">Loading issued certificates…</p>');
   const d = await fetchIssuedCertificates(compId);
@@ -618,8 +666,17 @@ export async function renderIssuedCertificates(box, { compId, readOnly = false }
   // certificate up by its code (the server sends it to nobody else): the list
   // would otherwise be the code-to-holder table that lookup keeps audited.
   const showCode = adminCan('certificates.lookup');
+  // Bulk Re-send is offered exactly where one Re-send is (`canResend`), and
+  // withheld with its reason otherwise.
+  const live = list.filter(c => !c.revoked);
+  const unsent = live.filter(certificateAwaitingEmail);
+  const bulkWhy = !live.length ? ''
+    : readOnly ? 'You compete in this event, so re-sending its certificate emails is left to another organiser.'
+    : !canResend ? 'Re-sending certificate emails needs the Resend certificate emails permission.' : '';
+  const bulkBar = canResend && live.length ? `<div class="ic-bulk"><button type="button" class="btn sm secondary" data-ic-bulk="unsent"${unsent.length ? '' : ' disabled'}>Re-send to everyone not yet emailed (${unsent.length})</button><span data-help="cert.resendBulk" data-help-label="Re-send to everyone not yet emailed"></span></div>`
+    : bulkWhy ? `<p class="ic-note ic-why-bulk">${esc(bulkWhy)}</p>` : '';
   const head = `<div class="ic-head"><div><p class="eyebrow gold">Issued</p><h3 class="ic-title">${list.length} certificate${list.length === 1 ? '' : 's'}</h3></div>
-    <p class="ic-note">${d.emailEnabled ? 'Holders are emailed their certificate.' : 'Certificate emails are off for this event.'}${pend ? ` ${pend} send${pend === 1 ? ' is' : 's are'} queued.` : ''}</p></div>`;
+    <p class="ic-note">${d.emailEnabled ? 'Holders are emailed their certificate.' : 'Certificate emails are off for this event.'}${pend ? ` ${pend} send${pend === 1 ? ' is' : 's are'} queued.` : ''}</p></div>${bulkBar}`;
   if (!list.length) { setSafeHtml(box, `${head}<p class="ws-empty">None yet. Certificates are issued when the event ends (for a Program, when someone finishes every question with 60% or more).</p>`); return; }
   // Buttons name their row by its place in the list (`data-i`): a holder can
   // have a revoked row beside a live one, so the user id alone is ambiguous.
@@ -630,15 +687,18 @@ export async function renderIssuedCertificates(box, { compId, readOnly = false }
       : c.issueAgainRefused ? `<small class="ic-why">${esc(c.issueAgainRefused)}</small>` : '';
     const acts = c.revoked ? `<span class="ic-revoked">Revoked</span>${again}`
       : `<button type="button" class="btn sm secondary" data-ic="pdf" data-i="${i}" data-user="${esc(c.userId)}" aria-label="PDF certificate of ${esc(_holder(c))}">${ICO.download} PDF</button><button type="button" class="btn sm secondary" data-ic="png" data-i="${i}" data-user="${esc(c.userId)}" aria-label="PNG image of ${esc(_holder(c))}'s certificate">PNG</button>${canResend ? `<button type="button" class="btn sm secondary" data-ic="resend" data-i="${i}" data-user="${esc(c.userId)}" aria-label="Re-send the certificate email to ${esc(_holder(c))}">Re-send</button>` : ''}${canRevoke && c.token ? `<button type="button" class="btn sm secondary" data-ic="revoke" data-i="${i}" data-user="${esc(c.userId)}" aria-label="Revoke ${esc(_holder(c))}'s certificate">Revoke</button>` : ''}`;
-    return `<tr${c.revoked ? ' class="ic-row-revoked"' : ''}>
+    const pick = !canResend ? '' : `<td class="cb-cell">${c.revoked ? '' : `<input type="checkbox" value="${esc(c.userId)}" data-ic-pick aria-label="Select ${esc(_holder(c))}"/>`}</td>`;
+    return `<tr${c.revoked ? ' class="ic-row-revoked"' : ''}>${pick}
       <td data-label="Holder" class="ic-lead"><b>${esc(_holder(c))}</b><small>${esc(c.email || c.nickname || '')}</small></td>
       <td data-label="Certificate"><span class="ic-tier ic-tier-${esc(c.tier || '')}">${esc(_TIER_LABEL[c.tier] || c.label || c.tier || '')}</span>${c.lateEntrant ? ' <small>late entry</small>' : ''}${c.grade ? ` <small class="ic-grade">${esc(c.grade.label)}</small>` : ''}</td>
       <td data-label="Score">${c.scoreLabel ? esc(c.scoreLabel) : c.score != null ? esc(String(c.score)) : (c.grade ? esc(c.grade.percent) : '—')}</td>
       ${showCode ? `<td data-label="Code"><code class="ic-code">${esc(c.code || '—')}</code></td>` : ''}
       <td data-label="Email" title="${esc((c.emailStatus && c.emailStatus.lastError) || '')}">${esc(mail)}</td>
-      <td class="ic-acts">${acts}</td></tr>`;
+      <td class="ic-acts"><div class="ic-acts-row">${acts}</div></td></tr>`;
   }).join('');
-  setSafeHtml(box, `${head}<div class="table-card ic-table"><table class="dense" data-tcols="certificates" data-tcols-scope="${esc(compId || '')}"><thead><tr><th scope="col">Holder</th><th scope="col">Certificate</th><th scope="col">Score</th>${showCode ? '<th scope="col">Code</th>' : ''}<th scope="col">Email</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead><tbody>${rows}</tbody></table></div>`);
+  const pickHead = canResend ? '<th scope="col" class="cb-cell" data-label=""><label class="cb-all"><input type="checkbox" data-ic-pick-all aria-label="Select all certificates shown"/><span class="cb-all-text">Select all</span></label></th>' : '';
+  const selBar = canResend ? '<div class="selection-bar ic-selection-bar" style="display:none"><span data-ic-sel-count>0 selected</span><button type="button" class="btn sm" data-ic-bulk="selected">Re-send email</button><button type="button" class="btn sm secondary" data-ic-sel-clear>Clear selection</button></div>' : '';
+  setSafeHtml(box, `${head}<div class="table-card ic-table"><table class="dense" data-tcols="certificates" data-tcols-scope="${esc(compId || '')}"><thead><tr>${pickHead}<th scope="col">Holder</th><th scope="col">Certificate</th><th scope="col">Score</th>${showCode ? '<th scope="col">Code</th>' : ''}<th scope="col">Email</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead><tbody>${rows}</tbody></table></div>${selBar}`);
   box.querySelectorAll('[data-ic]').forEach(b => b.addEventListener('click', async () => {
     const c = list[Number(b.dataset.i)];
     if (!c) return;
@@ -651,5 +711,59 @@ export async function renderIssuedCertificates(box, { compId, readOnly = false }
       return;
     }
     downloadIssuedCertificate(compId, c.userId, b.dataset.ic, _holder(c));
+  }));
+  if (canResend) _wireBulkResend(box, { compId, readOnly, list, emailEnabled: !!d.emailEnabled });
+}
+
+// The Issued list's selection: a holder is selected (a box per live row, one
+// holder's two rows ticked together, as the server re-sends every live
+// certificate the holder has). Select all ticks only the rows on screen: a
+// heading filter's hidden rows (`tcol-row-off`) stay as they were.
+function _wireBulkResend(box, { compId, readOnly, list, emailEnabled }) {
+  const sel = new Set();
+  const bar = box.querySelector('.ic-selection-bar');
+  const boxes = () => [...box.querySelectorAll('input[data-ic-pick]')];
+  const shown = () => boxes().filter(cb => !cb.closest('tr')?.classList.contains('tcol-row-off'));
+  const sync = () => {
+    for (const cb of boxes()) cb.checked = sel.has(cb.value);
+    const all = box.querySelector('input[data-ic-pick-all]');
+    const vis = shown();
+    if (all) { all.checked = vis.length > 0 && vis.every(cb => sel.has(cb.value)); all.indeterminate = !all.checked && vis.some(cb => sel.has(cb.value)); }
+    if (!bar) return;
+    const n = sel.size;
+    bar.querySelector('[data-ic-sel-count]').textContent = `${n} selected`;
+    bar.style.display = n ? 'flex' : 'none';
+    document.body.classList.toggle('selection-bar-open', n > 0);
+  };
+  box.addEventListener('change', (e) => {
+    const t = e.target;
+    if (!(t instanceof HTMLInputElement)) return;
+    if (t.matches('[data-ic-pick]')) { if (t.checked) sel.add(t.value); else sel.delete(t.value); sync(); }
+    else if (t.matches('[data-ic-pick-all]')) { for (const cb of shown()) { if (t.checked) sel.add(cb.value); else sel.delete(cb.value); } sync(); }
+  });
+  box.querySelector('[data-ic-sel-clear]')?.addEventListener('click', () => { sel.clear(); sync(); });
+  box.querySelectorAll('[data-ic-bulk]').forEach(b => b.addEventListener('click', async () => {
+    const scope = b.dataset.icBulk;
+    const chosen = scope === 'selected' ? list.filter(c => !c.revoked && sel.has(c.userId)) : list.filter(certificateAwaitingEmail);
+    if (!chosen.length) return;
+    const busy = chosen.filter(c => c.emailStatus && c.emailStatus.status === 'sending').length;
+    const unsub = chosen.filter(c => c.emailStatus && c.emailStatus.status === 'suppressed').length;
+    const n = chosen.length - busy - unsub;
+    const holders = new Set(chosen.map(c => c.userId)).size;
+    const left = [busy ? `${busy} being sent right now` : '', unsub ? `${unsub} unsubscribed (their certificate stays on the event's Challenges page)` : ''].filter(Boolean);
+    if (n < 1) { showToast('Nothing to re-send: every chosen certificate is being sent right now or its holder unsubscribed.', 'info'); return; }
+    const what = scope === 'selected' ? `${holders} selected holder${holders === 1 ? '' : 's'}` : 'everyone whose certificate email has not been delivered (never sent, failed or unknown)';
+    const ok = await showModal({
+      title: `Re-send ${n} certificate email${n === 1 ? '' : 's'}?`,
+      message: `<p>${esc(`The certificate email, with the PDF attached, goes again to ${what}.`)}${emailEnabled ? '' : ' Certificate emails are off for this event; a re-send goes out anyway.'}</p>`
+        + (left.length ? `<p>${esc(`Left out: ${left.join('; ')}.`)}</p>` : '')
+        + '<p>Anyone whose account is blocked, denied or not approved is skipped, and anyone who has unsubscribed is never emailed.</p>',
+      confirmText: `Re-send ${n}`, confirmClass: '',
+    });
+    if (!ok) return;
+    b.disabled = true;
+    const done = await resendCertificateEmailsBulk(compId, scope === 'selected' ? { scope, userIds: [...new Set(chosen.map(c => c.userId))] } : { scope });
+    b.disabled = false;
+    if (done) { document.body.classList.remove('selection-bar-open'); renderIssuedCertificates(box, { compId, readOnly }); }
   }));
 }

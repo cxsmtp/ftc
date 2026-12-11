@@ -146,6 +146,8 @@ export const AUDIT_ACTIVITY_LABELS = Object.freeze({
   import: "Question imported",
   imported: "Imported",
   invitation_competition_added: "Invitation added to event",
+  invitation_cancelled: "Invitation cancelled",
+  invitation_resent: "Invitation re-sent",
   ip_ban_alert_dismissed: "Blocked-address alert dismissed",
   ip_ban_alert_raised: "Blocked-address alert raised",
   joined_competition_session: "Joined a session",

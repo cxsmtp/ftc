@@ -34,7 +34,7 @@ const { impersonatorScopedCompetitionIds, impersonationScopeDenied } = require("
 const { competitorIds, competitionDenied } = require("../lib/event-admin"); // v8.12.1 — competitorIds: the seat AND the hand; v8.15.1 — competitionDenied for the admin certificate routes
 const { competitorEditDenied, refuseCompetitor, staffCompeteOn } = require("../lib/staff-compete"); // v8.12.0 — the revoke door
 const { getStaffOrBenchmarkSet } = require("../lib/user-tags"); // the boards' exclusion, re-asked at the automatic issue's write
-const { _b64url, trackDetachedSend } = require("../lib/util");
+const { _b64url, trackDetachedSend, _runBoundedWithDeadline, MAIL_REPORT_DEADLINE_MS } = require("../lib/util");
 const { recordCompetitionEvent, recordUserEvent, recordOrphanedAuditEvent, getAdminIdentity, reqContext } = require("../lib/audit");
 const { swallowed } = require("../lib/best-effort");
 const { impersonationActor, isImpersonating } = require("../lib/impersonation");
@@ -2152,6 +2152,11 @@ module.exports = function register(app) {
     if (_accountNeverIssued(db.prepare("SELECT blocked, denied_at, approved FROM users WHERE id=?").get(userId))) {
       return res.status(409).json({ error: "Not sent: this participant's account is blocked, denied or not approved.", code: "account_inactive" });
     }
+    // Mail off (no relay in force): refused before the render and the ledger, so
+    // nothing is recorded as an attempt that could never have gone anywhere.
+    if (!require("../lib/email").mailConfigured()) {
+      return res.status(409).json({ error: "Not sent: email is off on this server (no mail server is set). A superadmin can set one in Settings → Email (SMTP).", code: "mail_off" });
+    }
     // The send awaits a PDF render, so the admin is re-asked AFTER it, at the send
     // (`recheck`, run synchronously just before the mail goes out): an admin
     // blocked, demoted or deleted meanwhile sends nothing.
@@ -2175,6 +2180,125 @@ module.exports = function register(app) {
       return res.json({ ok: false, status: "suppressed", error: "Not sent: this participant has unsubscribed from these emails. They can still download the certificate from the event's Challenges page." });
     }
     return res.json({ ok: false, status: "failed", error: "The email could not be delivered. It is recorded on the participant's History; try again later." });
+  });
+
+  // BULK RE-SEND (owner decision, 10 Dec 2026). Single Resend, many at once, with
+  // the same gates and the same send: each certificate goes through
+  // `resendCertificateEmail` (via "resend", the admin re-asked after its render,
+  // recorded as `certificate_emailed` and `email_sent` exactly as one Resend),
+  // so nothing about a send differs from pressing Re-send on each row. Two scopes:
+  //   - `selected`: the ticked holders (`userIds`, deduplicated), every live
+  //     certificate each holds in the event (two where it ranks per session and
+  //     overall);
+  //   - `unsent`: every live certificate whose email has not been delivered: no
+  //     send recorded, the last send failed, or its outcome is unknown (a send a
+  //     crash cut). Left out: delivered ones, one being sent, an opted-out
+  //     address's (suppressed) and one settled `skipped` (the holder was not
+  //     mailable then; Re-send it by name once that is fixed).
+  // Skipped before any render, each counted by reason: no live certificate,
+  // account blocked, denied or unapproved, a send already in flight, an address
+  // that opted out. Like Resend it is an explicit act: not held by maintenance
+  // or a failed boot check, and it runs with the event's email switch off.
+  // A render is CPU: at most RESEND_BULK_MAX certificates per request (an
+  // `unsent` request takes the oldest and says how many remain), four at a time,
+  // and one bulk re-send per event at a time.
+  const RESEND_BULK_MAX = 200;
+  const RESEND_BULK_CONCURRENCY = 4;
+  const _bulkResendRunning = new Set();
+  const _awaitingEmail = (st) => !st || st.status === "failed" || st.status === "unknown";
+  app.post("/api/admin/competitions/:id/certificates/resend-bulk", requireAdmin, rateLimit(60_000, 10, "admin-certificate-resend-bulk"), csrfProtection, async (req, res) => {
+    const gate = _adminCertificateGate(req, res, { write: true });
+    if (gate.sent) return gate.sent;
+    const comp = gate.comp;
+    const scope = req.body?.scope;
+    if (scope !== "selected" && scope !== "unsent") {
+      return res.status(400).json({ error: "scope must be \"selected\" (with userIds) or \"unsent\".", code: "resend_scope_invalid" });
+    }
+    let ids = null;
+    if (scope === "selected") {
+      const raw = req.body?.userIds;
+      if (!Array.isArray(raw) || !raw.length || raw.some(v => typeof v !== "string" || !v)) {
+        return res.status(400).json({ error: "Name the holders as { userIds: [...] }.", code: "user_ids_required" });
+      }
+      ids = [...new Set(raw)];
+      if (ids.length > RESEND_BULK_MAX) {
+        return res.status(400).json({ error: `At most ${RESEND_BULK_MAX} certificates can be re-sent at once.`, code: "too_many_certificates", limit: RESEND_BULK_MAX });
+      }
+    } else if (req.body?.userIds !== undefined) {
+      return res.status(400).json({ error: "userIds is taken only with scope \"selected\".", code: "user_ids_not_accepted" });
+    }
+    if (_bulkResendRunning.has(comp.id)) {
+      return res.status(409).json({ error: "A re-send for this event's certificates is still running. Try again when it has finished.", code: "certificate_resend_bulk_running" });
+    }
+    // One read each: the event's live certificates, their email records, their holders.
+    const held = db.prepare("SELECT * FROM achievement_badges WHERE competition_id=? AND revoked_at IS NULL ORDER BY created_at, rowid").all(comp.id);
+    const states = certificateDispatch.certificateEmailStates(held.map(r => r.token));
+    const skipped = { no_certificate: 0, account_inactive: 0, in_flight: 0, opted_out: 0, certificate_revoked: 0 };
+    let targets;
+    if (ids) {
+      const mine = new Set(held.map(r => r.user_id));
+      for (const id of ids) if (!mine.has(id)) skipped.no_certificate++;
+      const want = new Set(ids);
+      targets = held.filter(r => want.has(r.user_id));
+      if (targets.length > RESEND_BULK_MAX) {
+        return res.status(400).json({ error: `At most ${RESEND_BULK_MAX} certificates can be re-sent at once; these holders hold ${targets.length}.`, code: "too_many_certificates", limit: RESEND_BULK_MAX });
+      }
+    } else {
+      targets = held.filter(r => _awaitingEmail(states.get(r.token)));
+    }
+    const email = require("../lib/email");
+    const users = new Map(db.prepare("SELECT id, email, secondary_email, blocked, denied_at, approved FROM users WHERE id IN (SELECT value FROM json_each(?))")
+      .all(JSON.stringify([...new Set(targets.map(r => r.user_id))])).map(u => [u.id, u]));
+    const queue = [];
+    for (const r of targets) {
+      const u = users.get(r.user_id);
+      if (_accountNeverIssued(u)) { skipped.account_inactive++; continue; }
+      const st = states.get(r.token);
+      if (st && st.status === "sending") { skipped.in_flight++; continue; }
+      if (email.isUnsubscribedAddress(email.getUserEmails(u))) { skipped.opted_out++; continue; }
+      queue.push(r);
+    }
+    const remaining = Math.max(0, queue.length - RESEND_BULK_MAX);
+    queue.length = Math.min(queue.length, RESEND_BULK_MAX);
+    const out = { sent: 0, failed: 0 };
+    let refusal = null, finished = 0, notStarted = 0;
+    if (queue.length) {
+      _bulkResendRunning.add(comp.id);
+      const actor = getAdminIdentity(req);
+      const context = reqContext(req);
+      const tasks = queue.map(row => async () => {
+        try {
+          // Nothing new starts once the admin has been refused or the server is
+          // shutting down (the drain waits only for sends already under way).
+          if (refusal || certificateDispatch.certificateDispatchStopping()) { notStarted++; return; }
+          const r = await certificateDispatch.resendCertificateEmail(row, comp, {
+            actor, context: { ...context }, recheck: () => adminAuthzDenied(req),
+          });
+          if (r.status === "sent") out.sent++;
+          else if (r.status === "suppressed") skipped.opted_out++;
+          else if (r.status === "in_flight") skipped.in_flight++;
+          else if (r.status === "refused") {
+            const code = r.refusal && r.refusal.code;
+            if (code === "account_inactive") skipped.account_inactive++;
+            else if (code === "certificate_revoked") skipped.certificate_revoked++;
+            else { if (!refusal) refusal = r.refusal; notStarted++; }
+          } else out.failed++;
+        } finally {
+          if (++finished === queue.length) _bulkResendRunning.delete(comp.id);
+        }
+      });
+      await _runBoundedWithDeadline(tasks, RESEND_BULK_CONCURRENCY, MAIL_REPORT_DEADLINE_MS);
+    }
+    // The admin lost the right to send while the PDFs rendered: nothing more goes.
+    if (refusal) {
+      return res.status(refusal.status || 403).json({ error: refusal.error, code: refusal.code, sent: out.sent, failed: out.failed, skipped });
+    }
+    const deferred = queue.length - finished;
+    res.json({
+      ok: true, scope, queued: queue.length, sent: out.sent, failed: out.failed, deferred,
+      ...(notStarted ? { notStarted } : {}),
+      skipped, remaining, limit: RESEND_BULK_MAX, emailsDeferred: deferred > 0,
+    });
   });
 
   // ISSUE AGAIN (operator ruling, 17 Nov 2026). Issued certificates never change

@@ -20,7 +20,7 @@ info:
     - Each operation's `security` is the authority on what it needs. Most require a signed-in session (`sessionAuth`) and, when they change state, a CSRF token as well. The public sign-in and sign-up operations need only the CSRF token, which is bound to the anonymous session cookie GET /api/csrf-token minted, so that cookie must be sent back with it. No GET checks a CSRF token. A few public operations need neither (`security: []`).
 
     - The built-in superadmin password is auto-generated on each server startup and logged to the console. After 10 consecutive failed login attempts **globally** (15-minute sliding window) the password is regenerated and re-logged. The counter is global rather than per-IP, so a distributed brute force can't sit below a per-IP threshold and never trip rotation. A successful login resets the counter. A 10-minute global rotation cooldown caps rotations at six per hour so sustained attacks can't keep the operator chasing a new password.
-  version: 9.3.1
+  version: 9.4.0
   contact:
     name: Hack Arena
 
@@ -2116,6 +2116,11 @@ paths:
         answer and its cookie are the same whatever happened. A refusal for a known account is recorded as
         `login_code_refused` (`account_inactive`, `recently_sent`, `send_cap_reached`,
         `origin_cap_reached`, `not_eligible`) on its History.
+
+        **Email off** (no mail server set, none in the environment nor saved in Settings →
+        Email (SMTP)): every answer is `{ok:true, mail_off:true}`, the same for every input,
+        as it is the platform's state and never the address's; nothing is minted (no code,
+        no proof) and nothing is sent. The sign-in card then says no code was sent.
       requestBody:
         required: true
         content:
@@ -2134,10 +2139,10 @@ paths:
         "400": { $ref: '#/components/responses/BadRequest' }
         "403": { $ref: '#/components/responses/CsrfRefused' }
         "200":
-          description: Always. `{ok:true}` regardless of outcome.
+          description: Always. `{ok:true}` regardless of outcome (`{ok:true, mail_off:true}` for every input while email is off).
           content:
             application/json:
-              schema: { type: object, additionalProperties: true, properties: { ok: { type: boolean } } }
+              schema: { type: object, additionalProperties: true, properties: { ok: { type: boolean }, mail_off: { type: boolean, enum: [true], description: "Present, and true, only while email is off (no mail server set): no code was sent to anyone." } } }
         "413": { description: "Body over the 16 KB credential cap." }
         "415": { $ref: '#/components/responses/UnsupportedMediaType' }
         "429": { description: "Rate limited — 5 per 15 minutes per (IP, address), with a per-IP backstop of 9000 per 15 minutes (`RATE_LIMIT_LOGIN_IP_BACKSTOP_PER_MIN` × 15). Address proofs are also capped per IP, silently (see the description). An event's trusted networks and `RATE_LIMIT_ALLOWLIST_IPS` bypass the limiter." }
@@ -5794,7 +5799,15 @@ paths:
         an event that creates accounts with its OWN key gives a template with
         accounts off (`cxone_disabled: true`), named in `forced_settings`: events
         made from it would otherwise create them in the platform's default
-        tenant. Admin or superadmin only —
+        tenant. A Competition's sessions are kept as planned (also after End
+        Now), each as its start in minutes after the first session's and its
+        length, with the questions each one asks (see EventTemplateSession); a
+        session with no length whose plan is unknown is left out and listed in
+        `skipped_sessions` (`ended_before_start`), as is one past the 20-session
+        cap (`too_many`), and a single session left is not kept (`only_one`: a
+        template holds two or more or none). A question whose every session was
+        left out is asked in every session, listed in `task_sessions_widened` and
+        named `task_sessions` in `forced_settings`. Admin or superadmin only —
         an event admin is refused `event_admin_forbidden`. Anybody competing in
         the event is refused `competitor_cannot_edit`, as a clone is: an event
         made from the template would carry its challenges into an event they
@@ -5841,8 +5854,24 @@ paths:
                         reason: { type: string }
                   forced_settings:
                     type: array
-                    description: "What the template does differently from the event: `cxone_disabled` when the event creates Checkmarx One accounts with its own key. Empty otherwise."
-                    items: { type: string, enum: [cxone_disabled] }
+                    description: "What the template does differently from the event: `cxone_disabled` when the event creates Checkmarx One accounts with its own key; `task_sessions` when a question's every session was left out (it is asked in every session). Empty otherwise."
+                    items: { type: string, enum: [cxone_disabled, task_sessions] }
+                  sessions_kept: { $ref: '#/components/schemas/SafeInteger' }
+                  skipped_sessions:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        name: { type: string }
+                        reason: { type: string, enum: [ended_before_start, starts_before_event, too_many, only_one] }
+                  task_sessions_widened:
+                    type: array
+                    description: "Questions (by the id the template names) whose every chosen session was left out: asked in every session."
+                    items:
+                      type: object
+                      properties:
+                        task_id: { type: string }
+                        title: { type: string, nullable: true }
         "400": { description: "`unknown_field` or a validation error." }
         "401": { description: Not signed in }
         "403":
@@ -5855,7 +5884,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ForbiddenWithCompetitorLock' }
         "404": { description: Event not found }
-        "409": { description: "A template with this name exists (`name_taken`), or the event's stored settings no longer validate (`template_source_invalid`)." }
+        "409": { description: "A template with this name exists (`name_taken`), or the event's stored settings or sessions no longer validate (`template_source_invalid`)." }
         "415": { $ref: '#/components/responses/UnsupportedMediaType' }
         "429": { description: Destructive-admin rate limit (30 per minute) }
 
@@ -5908,8 +5937,18 @@ paths:
         qualifying question, which belongs to its own event
         (`template_task_qualifying`), nor one held by any event the caller competes
         in, the account signed in or, while viewing as someone, the admin at the
-        keyboard (403 `template_task_competing`). Audited as an
-        orphaned `event_template` / `created` event.
+        keyboard (403 `template_task_competing`). `sessions` (owner decision, 10
+        Dec 2026) is held only by a kind that runs sessions (a Competition;
+        `template_sessions_forbidden` otherwise), two or more of them or none
+        (`template_sessions_need_two`), at most 20, names unique
+        case-insensitively (`template_session_name_taken`), the first starting
+        with the event at `offset_minutes` 0 (`template_sessions_first_offset`),
+        and each session's `task_ids` naming only questions in the template's own
+        `task_ids` (`template_session_task_unknown`, with `task_id`); any other
+        shape is `template_sessions_invalid` (with `field`). A question every
+        session names is stored as named by none (asked in every session).
+        Audited as an orphaned `event_template` / `created` event, with
+        `session_count`.
       requestBody:
         required: true
         content:
@@ -5936,8 +5975,11 @@ paths:
             (`reveal_answers_forbidden`, `group_leaderboard_forbidden`,
             `measure_presence_forbidden`, `time_basis_forbidden`,
             `registration_fields_forbidden`,
-            `late_entry_forbidden`, `clock_start_forbidden`), `template_tasks_invalid` or a
-            `template_task_*` code.
+            `late_entry_forbidden`, `clock_start_forbidden`), `template_tasks_invalid`, a
+            `template_task_*` code, or a sessions code (`template_sessions_forbidden`,
+            `template_sessions_need_two`, `template_sessions_first_offset`,
+            `template_session_name_taken`, `template_session_task_unknown`,
+            `template_sessions_invalid`).
         "401": { description: Not signed in }
         "403": { description: "`template_task_competing` (`{error, code, task_id}`: a challenge in `task_ids` is held by an event the caller competes in; the message names that event only when the caller may see it), `event_admin_forbidden`, `csrf_invalid`, or a non-admin caller." }
         "409": { description: "A template with this name exists (`name_taken`)." }
@@ -5980,7 +6022,10 @@ paths:
       description: >-
         Admin or superadmin only. Every field is optional; the PROSPECTIVE template
         (stored values overlaid with the body) is validated whole, so a kind
-        change re-judges the stored settings and challenges. The challenge list,
+        change re-judges the stored settings, challenges and sessions (a kind
+        without sessions is refused `template_sessions_forbidden` until `sessions:
+        []` is sent with it). Sessions not sent keep the stored ones, each losing
+        any question no longer in the template's list. The challenge list,
         stored or sent, is always judged whole, so a caller competing in an event
         that holds one of the template's challenges is refused 403
         `template_task_competing` for any edit, a rename included, until that
@@ -6235,14 +6280,20 @@ paths:
       summary: Create an upcoming event from a template
       description: >-
         Creates a real event exactly as Clone event does, from the template's
-        kind, settings (re-validated now — a template whose settings no longer
-        validate is 409 `template_invalid`), tags and challenges (each skipped
+        kind, settings and sessions (re-validated now — a template whose settings
+        or sessions no longer validate is 409 `template_invalid`), tags and
+        challenges. Its sessions are created at the new start plus each one's
+        `offset_minutes` (the first opens with the event), and each question's
+        session choice is put on the new event's own copy of it; a question left
+        out leaves its choice with it, and the new event's History records the
+        carry as `task_sessions_carried` with `template_id`. Challenges are each skipped
         with a reason when it cannot be assigned, e.g. `missing` once deleted, or
         `competing` when an event the caller competes in holds it).
         Absent settings take the kind's create defaults. Any admin tier: an event
         admin may spawn and is granted the new event's organiser row. Recorded as
         the new event's `created` history entry with `via: template` and
-        `template_id`, and an orphaned `event_template` / `spawned` event.
+        `template_id`, and an orphaned `event_template` / `spawned` event
+        naming `sessions_copied`.
       parameters:
         - name: id
           in: path
@@ -9948,10 +9999,10 @@ paths:
         "403": { description: Superadmin only }
         "415": { $ref: '#/components/responses/UnsupportedMediaType' }
         "502":
-          description: SMTP send failed (see `error` field)
+          description: "SMTP send failed (see `error` field). `code: mail_off` when email is off (no mail server is set): nothing was sent."
           content:
             application/json:
-              schema: { type: object, additionalProperties: true, properties: { ok: { type: boolean }, error: { type: string } } }
+              schema: { type: object, additionalProperties: true, properties: { ok: { type: boolean }, error: { type: string }, code: { type: string, enum: [mail_off] } } }
 
   /api/admin/smtp-settings:
     get:
@@ -11912,7 +11963,7 @@ paths:
         "400": { $ref: '#/components/responses/BadRequest' }
         "401": { $ref: '#/components/responses/Unauthorized' }
         "200":
-          description: "`{ok:true, sent:true, message}` (delivered), `{ok:true, sent:true, deferred:true, message}` (still queued at the deadline), or `{ok:true, sent:false, reason, message}` when no mail went: `recently_sent` (a code was emailed under two minutes ago), `desk_code_live` (a code shown at the desk is still live), `send_cap_reached` (the account's send budget is spent) or `send_failed` (the relay refused or failed the send)."
+          description: "`{ok:true, sent:true, message}` (delivered), `{ok:true, sent:true, deferred:true, message}` (still queued at the deadline), or `{ok:true, sent:false, reason, message}` when no mail went: `recently_sent` (a code was emailed under two minutes ago), `desk_code_live` (a code shown at the desk is still live), `send_cap_reached` (the account's send budget is spent), `send_failed` (the relay refused or failed the send) or `mail_off` (email is off: no mail server is set; no code was made)."
           content:
             application/json:
               schema:
@@ -11922,7 +11973,7 @@ paths:
                   ok: { type: boolean }
                   sent: { type: boolean }
                   deferred: { type: boolean, enum: [true], description: "Present, and true, only when the email was still being sent at the deadline." }
-                  reason: { type: string, enum: [recently_sent, desk_code_live, send_cap_reached, send_failed] }
+                  reason: { type: string, enum: [recently_sent, desk_code_live, send_cap_reached, send_failed, mail_off] }
                   message: { type: string }
         "403": { description: "Forbidden — not an admin, out of scope, a privileged target for a regular admin, or the competitor lock (see CompetitorCannotEdit)." }
         "404": { description: User not found }
@@ -13582,6 +13633,155 @@ paths:
               schema: { $ref: '#/components/schemas/ForbiddenWithCompetitorLock' }
         "415": { $ref: '#/components/responses/UnsupportedMediaType' }
 
+  /api/admin/competitions/{id}/invitations:
+    get:
+      tags: [Admin - Invitations]
+      summary: An event's invitations
+      security: [{ sessionAuth: [] }]
+      description: >-
+        The invitations naming this event, newest first, each with where it stands
+        FOR THIS EVENT: `waiting` (live, last mail delivered), `undelivered` (live,
+        last mail not delivered), `opted_out` (live, the address unsubscribed: no
+        mail is sent to it), `joined` (claimed) or `cancelled` (this event's part,
+        or the whole invitation). Invitations do not expire. Scoped (scope before
+        existence: a role scoped to its events is refused an event outside its
+        scope, existing or not, 403 `event_admin_out_of_scope`). A row is named by
+        `key`, the invitation's fingerprint (`if_` + 12 hex), never its id: the id
+        is the invitation's registration link, and no answer here carries it.
+        Another event the invitation names is listed by name only to a reader who
+        may open it; the rest are counted in `other_events_withheld`. `can_manage`
+        is false for a role without `participants.enrol` or for a competitor in the
+        event (the competitor lock), with `manage_refusal` saying why.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        default: { $ref: '#/components/responses/UnexpectedError' }
+        "500": { $ref: '#/components/responses/InternalError' }
+        "429": { $ref: '#/components/responses/TooManyRequests' }
+        "404": { $ref: '#/components/responses/EventNotFound' }
+        "403": { $ref: '#/components/responses/Forbidden' }
+        "401": { $ref: '#/components/responses/Unauthorized' }
+        "400": { $ref: '#/components/responses/QueryParamRepeated' }
+        "200":
+          description: The event's invitations.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: { type: boolean }
+                  can_manage: { type: boolean }
+                  manage_refusal: { type: string }
+                  resend_cooldown_ms: { type: integer, minimum: 0, maximum: 86400000 }
+                  invitations:
+                    type: array
+                    maxItems: 100000
+                    items:
+                      type: object
+                      properties:
+                        key: { type: string, description: "The invitation's fingerprint, the key of the two writes." }
+                        email: { type: string }
+                        invited_by: { type: string, nullable: true }
+                        sent_at: { type: string, format: date-time }
+                        last_sent_at: { type: string, format: date-time, nullable: true }
+                        joined_at: { type: string, format: date-time, nullable: true }
+                        cancelled_at: { type: string, format: date-time, nullable: true, description: "When the whole invitation was cancelled; null when only this event's part was (that time is on the event's History)." }
+                        status: { type: string, enum: [waiting, undelivered, opted_out, joined, cancelled] }
+                        other_events: { type: array, items: { type: string } }
+                        other_events_withheld: { type: integer, minimum: 0, maximum: 1000 }
+                        cancel_removes_whole: { type: boolean, description: "True when this event is the only one the invitation names: Cancel ends the whole invitation." }
+                        can_resend: { type: boolean }
+                        resend_refusal: { type: string }
+                        resend_after_ms: { type: integer, minimum: 0, maximum: 86400000 }
+                        can_cancel: { type: boolean }
+                        cancel_refusal: { type: string }
+  /api/admin/competitions/{id}/invitations/{key}/cancel:
+    post:
+      tags: [Admin - Invitations]
+      summary: Cancel an invitation for this event
+      security: [{ sessionAuth: [], csrfHeader: [] }]
+      description: >-
+        Takes this event out of the invitation. An invitation that names other
+        events stays live for them (this event is recorded in its cancelled
+        events), so an organiser never cancels another organiser's part. One that
+        names only this event is cancelled whole: every claim door (its
+        registration link, the sign-up's live-invitation lookup by address, the
+        sign-in claim of an existing account) refuses it from then on; for a role
+        scoped to its events that needs every group it names to be one they may
+        write, else 409 `invitation_groups_outside_scope`. A joined invitation is
+        refused 409 `invitation_already_claimed` (remove the participant instead);
+        a cancelled one answers `already_cancelled: true`. A re-invite racing the
+        cancel answers 409 `invitation_changed`. Scope before existence, then the
+        competitor lock (403 `competitor_cannot_edit`). Recorded on the event's
+        History as `invitation_cancelled` with the invitation's fingerprint.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: key, in: path, required: true, schema: { type: string, pattern: '^if_[0-9a-f]{12}$' } }
+      responses:
+        default: { $ref: '#/components/responses/UnexpectedError' }
+        "500": { $ref: '#/components/responses/InternalError' }
+        "429": { $ref: '#/components/responses/TooManyRequests' }
+        "415": { $ref: '#/components/responses/UnsupportedMediaType' }
+        "409": { description: "`invitation_already_claimed`, `invitation_groups_outside_scope` or `invitation_changed`." }
+        "404": { description: "The event (`Event not found`) or the invitation (`invitation_not_found`) does not exist for this event." }
+        "403": { $ref: '#/components/responses/CsrfRefused' }
+        "401": { $ref: '#/components/responses/Unauthorized' }
+        "400": { $ref: '#/components/responses/BadRequest' }
+        "200":
+          description: Cancelled.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: { type: boolean }
+                  cancelled: { type: string, enum: [invitation, this_event] }
+                  already_cancelled: { type: boolean }
+  /api/admin/competitions/{id}/invitations/{key}/resend:
+    post:
+      tags: [Admin - Invitations]
+      summary: Re-send an invitation
+      security: [{ sessionAuth: [], csrfHeader: [] }]
+      description: >-
+        Mails the live invitation again, the same mail and link as its first send.
+        An address that opted out is never mailed (`sent: false`, `reason:
+        "unsubscribed"`, nothing recorded or stamped). An invitation whose mail was
+        attempted less than ten minutes ago is refused 409
+        `invitation_resend_too_soon` with `retry_after_ms`; a send that fails lifts
+        that hold. `sent` is true when delivered, false when not, null with
+        `deferred: true` while the mail server has not answered after 10 seconds.
+        When it was not delivered the registration link comes back as `link` only
+        when every event the invitation names is the caller's (a role scoped to
+        its events) and every group it names is one they may write; otherwise
+        `linkWithheld: true`. A joined or cancelled invitation is refused 409
+        `invitation_not_live`. Scope before existence, then the competitor lock.
+        Recorded on the event's History as `invitation_resent`.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: key, in: path, required: true, schema: { type: string, pattern: '^if_[0-9a-f]{12}$' } }
+      responses:
+        default: { $ref: '#/components/responses/UnexpectedError' }
+        "500": { $ref: '#/components/responses/InternalError' }
+        "429": { $ref: '#/components/responses/TooManyRequests' }
+        "415": { $ref: '#/components/responses/UnsupportedMediaType' }
+        "409": { description: "`invitation_resend_too_soon` (with `retry_after_ms`) or `invitation_not_live`." }
+        "404": { description: "The event (`Event not found`) or the invitation (`invitation_not_found`) does not exist for this event." }
+        "403": { $ref: '#/components/responses/CsrfRefused' }
+        "401": { $ref: '#/components/responses/Unauthorized' }
+        "400": { $ref: '#/components/responses/BadRequest' }
+        "200":
+          description: What happened to the mail.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: { type: boolean }
+                  sent: { type: boolean, nullable: true }
+                  deferred: { type: boolean }
+                  reason: { type: string, enum: [unsubscribed, send_failed] }
+                  link: { type: string }
+                  linkWithheld: { type: boolean }
   /api/admin/submissions:
     get:
       tags: [Admin - Submissions]
@@ -15075,7 +15275,7 @@ paths:
         "500": { description: "`team_report_send_failed`: the run failed part-way; `sent`, `failed` and `refused` say what its ledger holds. Otherwise the shared internal error." }
         "429": { $ref: '#/components/responses/TooManyRequests' }
         "415": { $ref: '#/components/responses/UnsupportedMediaType' }
-        "409": { description: "No team, a dry-run event, or a Send now for this event still going out." }
+        "409": { description: "No team, a dry-run event, a Send now for this event still going out, or `mail_off` (email is off: no mail server is set)." }
         "404": { $ref: '#/components/responses/EventNotFound' }
         "403": { $ref: '#/components/responses/CsrfRefused' }
         "401": { $ref: '#/components/responses/Unauthorized' }
@@ -16053,7 +16253,96 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ForbiddenWithCompetitorLock' }
         "404": { description: "Event not found, or `no_certificate`." }
-        "409": { description: "`certificate_email_in_flight` — a send for this certificate is already running; `account_inactive` — the holder's account is blocked, denied or not approved; `certificate_revoked` — the certificate was revoked while the email was being prepared. Nothing is sent." }
+        "409": { description: "`certificate_email_in_flight` — a send for this certificate is already running; `account_inactive` — the holder's account is blocked, denied or not approved; `certificate_revoked` — the certificate was revoked while the email was being prepared; `mail_off` — email is off (no mail server is set). Nothing is sent." }
+        "415": { $ref: '#/components/responses/UnsupportedMediaType' }
+  /api/admin/competitions/{id}/certificates/resend-bulk:
+    post:
+      tags: [Admin - Competitions]
+      summary: Re-send many certificate emails at once
+      description: >
+        Re-sends the congratulations email for many live certificates of the
+        event, each exactly as the single Resend does (the PDF attached, the
+        admin re-asked after each render, recorded on the holder's History as
+        `certificate_emailed` with `via: resend`), even when the event's
+        certificate email is switched off; like Resend it is not held by
+        maintenance mode or a failed boot check. `scope: selected` takes the
+        holders named in `userIds` (deduplicated; every live certificate each
+        holds in the event); `scope: unsent` takes every live certificate whose
+        email has not been delivered (none recorded, the last send failed, or
+        its outcome is unknown). Skipped before any render, each counted by
+        reason in `skipped`: `no_certificate` (no live certificate),
+        `account_inactive` (blocked, denied or not approved), `in_flight` (a
+        send already running), `opted_out` (the holder unsubscribed); a
+        certificate revoked while its PDF rendered counts as
+        `certificate_revoked`. At most 200 certificates per request (`limit`),
+        sent four at a time; an `unsent` request takes the oldest and says how
+        many remain (`remaining`). Waits up to 10 seconds: sends still running
+        then carry on and are counted in `deferred` (`emailsDeferred: true`),
+        so the counts are a floor. One bulk re-send per event at a time.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+              required: [scope]
+              properties:
+                scope: { type: string, enum: [selected, unsent] }
+                userIds:
+                  type: array
+                  maxItems: 200
+                  items: { type: string }
+                  description: "With `scope: selected` only."
+      responses:
+        default: { $ref: '#/components/responses/UnexpectedError' }
+        "500": { $ref: '#/components/responses/InternalError' }
+        "429": { $ref: '#/components/responses/TooManyRequests' }
+        "200":
+          description: The outcome, counted.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                properties:
+                  ok: { type: boolean }
+                  scope: { type: string, enum: [selected, unsent] }
+                  queued: { type: integer, description: Certificates whose email was started. }
+                  sent: { type: integer }
+                  failed: { type: integer }
+                  deferred: { type: integer, description: Sends still running at the deadline (not final). }
+                  notStarted: { type: integer }
+                  emailsDeferred: { type: boolean }
+                  remaining: { type: integer, description: "With `scope: unsent`, undelivered certificates left for another request." }
+                  limit: { type: integer }
+                  skipped:
+                    type: object
+                    properties:
+                      no_certificate: { type: integer }
+                      account_inactive: { type: integer }
+                      in_flight: { type: integer }
+                      opted_out: { type: integer }
+                      certificate_revoked: { type: integer }
+        "400": { description: "`resend_scope_invalid`, `user_ids_required`, `user_ids_not_accepted` (userIds with `scope: unsent`) or `too_many_certificates` (over `limit`)." }
+        "401": { description: "Not signed in, or `admin_session_ended` — the admin's session ended while the PDFs rendered; nothing more was sent." }
+        "403":
+          description: >-
+            `competitor_cannot_edit` — the caller competes in this event (see the
+            CompetitorCannotEdit response); `event_admin_out_of_scope` — not one of
+            the caller's events; `admin_access_revoked` — the admin lost access
+            while the PDFs rendered (the counts so far ride the answer; nothing
+            more was sent).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ForbiddenWithCompetitorLock' }
+        "404": { $ref: '#/components/responses/EventNotFound' }
+        "409": { description: "`certificate_resend_bulk_running` — a bulk re-send for this event is still running." }
         "415": { $ref: '#/components/responses/UnsupportedMediaType' }
   /api/admin/competitions/{id}/certificates/reissue:
     post:
@@ -18282,7 +18571,10 @@ paths:
                   smtp_healthy:
                     type: boolean
                     nullable: true
-                    description: "Whether the last periodic SMTP check succeeded. `null` means it has not run yet (every freshly started server) and must NOT be shown as a failure; only an explicit `false` is."
+                    description: "Whether the last periodic SMTP check succeeded. `null` means it has not run yet (every freshly started server, and always while email is off) and must NOT be shown as a failure; only an explicit `false` is."
+                  mail_configured:
+                    type: boolean
+                    description: "False while email is OFF: no mail server is set (none in the environment, none saved in Settings → Email (SMTP)), so nothing is sent. The admin shell shows a banner until a relay is saved; read live, so it turns true at once on a save."
                   cxone_withdrawals_attention:
                     type: integer
                     format: int64
@@ -18511,7 +18803,8 @@ paths:
                   database_integrity_ok: { type: boolean, description: "The boot integrity check passed" }
                   database_schema_ok: { type: boolean, description: "Every column and index the app needs was there at boot" }
                   maintenance: { type: boolean }
-                  smtp_healthy: { type: boolean, nullable: true, description: "The last mail-relay probe's answer; null until it has run" }
+                  smtp_healthy: { type: boolean, nullable: true, description: "The last mail-relay probe's answer; null until it has run (always null while email is off)" }
+                  mail_configured: { type: boolean, description: "False while email is off: no mail server is set, so nothing is sent" }
                   smtp_checked_at: { type: string, format: date-time, nullable: true, description: "When the mail relay was last checked; null until a check ran (none under NODE_ENV=test)" }
                   build:
                     type: object
@@ -20177,6 +20470,26 @@ components:
           type: array
           maxItems: 500
           items: { type: string }
+        sessions:
+          type: array
+          maxItems: 20
+          description: "The template's sessions, in order: two or more, or none, and only for a kind that runs sessions. Absent: none."
+          items: { $ref: '#/components/schemas/EventTemplateSession' }
+    EventTemplateSession:
+      type: object
+      additionalProperties: false
+      required: [name, offset_minutes, duration_minutes]
+      description: >-
+        One session of a template (owner decision, 10 Dec 2026). An event made
+        from the template gets it at its own start plus `offset_minutes`.
+      properties:
+        name: { type: string, maxLength: 120, description: "Trimmed; unique within the template, case-insensitively." }
+        offset_minutes: { type: integer, minimum: 0, maximum: 525600, description: "When it starts, in minutes after the event's start; the first session's is 0." }
+        duration_minutes: { type: integer, minimum: 1, maximum: 525600 }
+        task_ids:
+          type: array
+          description: "The template questions asked in this session when they are not asked in every one. A question no session names is asked in every session. On a read, ids the reader may not view are withheld, as in the template's own task_ids."
+          items: { type: string }
     EventTemplateUpdate:
       type: object
       additionalProperties: true
@@ -20190,6 +20503,11 @@ components:
           type: array
           maxItems: 500
           items: { type: string }
+        sessions:
+          type: array
+          maxItems: 20
+          description: "Replaces the template's sessions. Absent: the stored ones, each keeping only questions still in the template."
+          items: { $ref: '#/components/schemas/EventTemplateSession' }
         expectedUpdatedAt: { type: string, description: "The template's updated_at as read; a mismatch is 409 stale." }
     EventTemplate:
       type: object
@@ -20202,6 +20520,11 @@ components:
         settings: { $ref: '#/components/schemas/EventTemplateSettings' }
         task_ids: { type: array, items: { type: string }, description: "Challenge ids the actor may view." }
         task_count: { $ref: '#/components/schemas/SafeInteger' }
+        sessions:
+          type: array
+          description: "The template's sessions (none for a kind without them); each session's task_ids withhold what task_ids withholds."
+          items: { $ref: '#/components/schemas/EventTemplateSession' }
+        session_count: { $ref: '#/components/schemas/SafeInteger' }
         withheld_task_count: { type: integer, format: int64, minimum: -9007199254740991, maximum: 9007199254740991, description: "Challenges hidden from an event admin by the visibility rule." }
         missing_task_count: { type: integer, format: int64, minimum: -9007199254740991, maximum: 9007199254740991, description: "Challenges deleted since the template was saved." }
         is_builtin: { type: boolean }
@@ -20244,15 +20567,23 @@ components:
         sessions_copied: { $ref: '#/components/schemas/SafeInteger' }
         skipped_sessions:
           type: array
-          description: Sessions of the source not copied (a clone only; empty otherwise).
+          description: Sessions of the source not copied (a template's are validated when saved, so a spawn skips none).
           items:
             type: object
             properties:
               name: { type: string }
               reason: { type: string, enum: [ended_before_start, starts_before_event] }
+        task_sessions_widened:
+          type: array
+          description: "Questions of the new event whose every chosen session was left out: asked in every session (named `task_sessions` in forced_settings)."
+          items:
+            type: object
+            properties:
+              task_id: { type: string, description: "The new event's own copy." }
+              title: { type: string, nullable: true }
         forced_settings:
           type: array
-          description: "Settings not carried to the new event as the source had them: forbidden by its kind (`sessions` included), never copied (`trusted_network_ips`, `cxone_group_name`), a pinned `late_entry_deadline_at` that does not fit the new end, `cxone_disabled` when the source creates Checkmarx One accounts with its own key and the copy's accounts were turned off, or `cxone_provisioning` when the new kind (a Booth Event) never creates them."
+          description: "Settings not carried to the new event as the source had them: forbidden by its kind (`sessions` included), `task_sessions` when a question's every chosen session was left out, never copied (`trusted_network_ips`, `cxone_group_name`), a pinned `late_entry_deadline_at` that does not fit the new end, `cxone_disabled` when the source creates Checkmarx One accounts with its own key and the copy's accounts were turned off, or `cxone_provisioning` when the new kind (a Booth Event) never creates them."
           items: { type: string }
         granted_organiser: { type: boolean, description: "True when an event admin was made the new event's organiser." }
         qualifying_questions: { $ref: '#/components/schemas/SafeInteger' }
@@ -20436,6 +20767,7 @@ components:
             sender: { type: string }
             password_set: { type: boolean }
             saved_at: { type: string, format: date-time, nullable: true }
+        mail_configured: { type: boolean, description: "False while email is OFF: no relay in force (`in_use` null), so nothing is being sent." }
         password_unreadable: { type: boolean }
         environment_relay: { type: boolean, description: "The server's environment names a relay (SMTP_HOST)." }
         plaintext_allowed: { type: boolean, description: "SMTP_ALLOW_PLAINTEXT=1 in the environment: STARTTLS is not required." }

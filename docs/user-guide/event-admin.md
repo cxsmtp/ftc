@@ -641,6 +641,22 @@ for a superadmin — and the summary counts that separately. An address that is
 somebody's secondary email is refused and listed with the reason (that address
 never signs anyone in), so invite the person by the address they sign in with.
 
+### Your event's invitations
+
+Your event's **Participants** section ends with an **Invitations** list: who you
+(and other organisers) invited to it by email, when, and whether each is
+**Waiting**, **Not delivered**, **Opted out of email**, **Joined** or
+**Cancelled**. An invitation that also names events you do not organise counts
+them without naming them. **Re-send** emails the invitation again, at most once
+every 10 minutes and never to an address that opted out; if the mail server
+does not take it, you are given its link to pass on only when everything the
+invitation names is yours. **Cancel** takes your event out of the invitation —
+one that names only your event can then no longer be used at all, while one
+naming other organisers' events stays open for theirs, so you never cancel
+another organiser's invitation. You cannot cancel one that also adds the person
+to a group you do not manage (ask an administrator), nor a joined one (remove
+the person instead), and neither door is offered in an event you compete in.
+
 ---
 
 ## Groups
@@ -733,7 +749,7 @@ its activity already says it failed).
   and invitations, covering **only your events**: anything from somebody else's
   events is left out, and so are your event team's lead records.
 - **Clone event** — copy one of your events into a new, upcoming one (settings,
-  tags, questions, sessions; never people, answers, the join link, the event
+  tags, questions, sessions and the questions each session asks; never people, answers, the join link, the event
   team and its lead targets, the event's look or its own certificate design). You
   become the organiser of the copy. Starting an event from a template works the
   same way, and both need at least one event of your own: if every event you
@@ -745,6 +761,8 @@ its activity already says it failed).
   delete a template, or save an event as one. A question you cannot see is left
   out of the event you create and counted, never named: its id and title are
   hidden from you in the template and in the message that confirms the event. A
+  Competition template brings its sessions, the first at the start you choose
+  and the others spaced as the template sets them, each asking its questions. A
   question held by an event you compete in is left out of an event you create
   from a template or by cloning, and the message names it with that reason.
   The quick spin offers **Add the qualifying questions**, ticked for a Booth
@@ -794,7 +812,11 @@ the event's History says **Team report given up**.
 ### Certificates
 
 Your event's **Certificates** section lists the certificates it has issued, with
-PDF and PNG downloads and a **Re-send** for the congratulations email (every PDF
+PDF and PNG downloads and a **Re-send** for the congratulations email; to email
+many at once, tick their rows and press **Re-send email**, or press **Re-send to
+everyone not yet emailed** (never sent, failed or delivery unknown); each asks
+first and then says how many were emailed, failed, still sending or skipped and
+why. You cannot re-send on an event you compete in (every PDF
 download is recorded on the event's **History**; one through the email's link
 says it *may be a mail scanner*, since those open every link in an email), and shows
 the event's certificate design (wording, colours, what is shown, the email) with

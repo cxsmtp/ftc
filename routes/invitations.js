@@ -8,7 +8,7 @@ const { v4: uuid } = require("uuid");
 const db = require("../db");
 const { getPlatformName } = require("../lib/settings");
 const { isLockedNow } = require("../lib/lockout"); // v7.29.0 — one definition of "is this account locked"
-const { rateLimit, bulkAdminLimit, requireAdmin, csrfProtection } = require("../lib/middleware");
+const { rateLimit, bulkAdminLimit, destructiveAdminLimit, requireAdmin, csrfProtection } = require("../lib/middleware");
 const { getCompetition, competitionEffectiveEnd, competitionAdmission, lateWindowAdmissionDenied, lateEntryMailLine, eventEndMailText, closeAbsenceAndRestoreAnchor } = require("../lib/competitions");
 const { log, sanitiseForLog } = require("../lib/log");
 const { getAdminIdentity, recordUserEvent, recordCompetitionEvent, reqContext, runTxnWithMirrorBuffer, recordOrphanedAuditEvent, capabilityFingerprint } = require("../lib/audit");
@@ -18,13 +18,13 @@ const { invalidateLeaderboardCache } = require("../lib/leaderboard");
 const { _invalidateMeCache } = require("../lib/me-cache");
 const { invalidateAdminParticipantsCache } = require("../lib/participants-cache");
 const { buildEmail, isUnsubscribedAddress, sendEmailLogged } = require("../lib/email");
-const { normaliseEmail, isValidEmailFormat, _groupNameOk, _runBoundedWithDeadline, _groupNameKey } = require("../lib/util");
+const { normaliseEmail, isValidEmailFormat, _groupNameOk, _runBoundedWithDeadline, _groupNameKey, awaitDeliveryWithDeadline } = require("../lib/util");
 const { escapeHtml } = require("../lib/sanitise");
 const { now, formatEmailDate } = require("../lib/time");
 const { BASE_URL, BULK_ADMIN_MAX } = require("../lib/config");
 const { enqueueCxOneProvision } = require("../lib/cxone");
 // v8.7.0 — the event-admin scope. Predicates return null when ALLOWED.
-const { actorId, competitorIds, scopedCompetitionIds, outOfScopeCompetitionIds, groupWriteDenied, participantDenied } = require("../lib/event-admin");
+const { actorId, competitorIds, scopedCompetitionIds, outOfScopeCompetitionIds, groupWriteDenied, participantDenied, competitionDenied } = require("../lib/event-admin");
 const { actorPermissions: _actorPermissions, privilegedTargetFor: _privilegedTarget, actorMayApproveNow, inviterMayApproveNow } = require("../lib/rbac"); // RBAC — the privileged-target rule (an unscoped role, built-in or custom, or one holding a permission the actor lacks)
 const { staffRowRefusal } = require("../lib/self-enroll"); // v8.12.0 — the staff row-writer rule
 const { competitorEditDenied, competitorGroupDenied, competitorRivalDenied, refuseCompetitor, staffCompeteOn } = require("../lib/staff-compete"); // v8.12.0
@@ -41,6 +41,135 @@ const { competitorEditDenied, competitorGroupDenied, competitorRivalDenied, refu
 // NOCASE both fold ASCII only, and addresses are ASCII by rule. One SQL text for
 // both sites, so they cannot drift (lock: tests/storm-hotpaths.api.spec.js).
 const LIVE_INVITATION_SQL = "SELECT id, competition_ids, group_ids, last_send_success, invited_by, invited_by_id FROM invitations WHERE used_at IS NULL AND email=? COLLATE NOCASE";
+
+// THE INVITATION MAIL: the first send, the re-invite's retry of an undelivered
+// one and the event's invitations list's Re-send all render it here, so the
+// three cannot drift (same link, same event list, same wording).
+function renderInvitationMail(invId, comps, { platformName, nowMs }) {
+  // v6.9.10: dedicated /register URL replaces the old
+  // `/?invitation=…#register-page` fragment. The client-side
+  // bootstrap still recognises the legacy fragment shape too, so
+  // links that were already sent out continue to work.
+  const regLink = `${BASE_URL}/register?invitation=${invId}`;
+  let compSection;
+  if (comps.length) {
+    const compList = comps.map(c => {
+      // v8.12.6 — an event taking late entries names its late-entry deadline
+      // instead of a start and an end that are both past. The two re-send
+      // paths pass a column-naming SELECT, and `eventPolicy` throws on a row
+      // with no `event_kind` rather than guessing, so the line reads the full
+      // row. No recipient timezone: an invitee has no account yet, and
+      // formatEmailDate falls back to UTC and says so.
+      // (review) — the EVENT-level line, deliberately, where the assign and
+      // group-sync mails ask about their recipient (`lateEntryMailLineFor`):
+      // this mail goes only to an address with no account, whose row is
+      // written at registration — after the end, by somebody with nothing on
+      // record in the event — so "you can still take part as a late entrant"
+      // is true of them by construction.
+      const full = getCompetition(c.id);
+      const lateLine = full ? lateEntryMailLine(full, { nowMs }) : null;
+      if (lateLine) return `<li><strong>${escapeHtml(c.name)}</strong><br/>${lateLine}</li>`;
+      // The end, or "No fixed deadline" for an open-ended Program: asked of
+      // the full row too, which names the kind and the deadline.
+      const start = new Date(c.start_time);
+      return `<li><strong>${escapeHtml(c.name)}</strong><br/>Starts: ${formatEmailDate(start)}<br/>Ends: ${eventEndMailText(full || c)}</li>`;
+    }).join("");
+    compSection = `<p>You have been invited to participate in the following event(s):</p><ul style="margin:12px 0">${compList}</ul>`;
+  } else {
+    compSection = `<p>You have been invited to join <strong>${escapeHtml(platformName)}</strong>.</p>`;
+  }
+  const { html, text } = buildEmail(platformName, {
+    body: compSection + `<p>To get started, create your account using the link below.</p>`,
+    linkUrl: regLink, linkText: "Create Your Account",
+    fallbackNote: "If you already have an account, simply log in — you have been assigned automatically.",
+  });
+  return { regLink, html, text };
+}
+
+// May this actor be handed an invitation's REGISTRATION LINK (its bearer
+// capability)? Only when the invitation is wholly theirs to hand out: an
+// unscoped admin always; an actor scoped to their events only when every event
+// it names is theirs (and it names at least one: an event-less invitation is
+// platform-wide) and every group it names is one they may write (v8.13.3, the
+// re-invite merge; the event's invitations list's Re-send asks the same).
+function linkRevealableFor(req, compIds, groupIds) {
+  const scope = scopedCompetitionIds(req);
+  if (scope === null) return true;
+  if (!compIds.length) return false;
+  if (compIds.some(cid => !scope.includes(cid))) return false;
+  return groupIds.every(gid => !groupWriteDenied(req, gid));
+}
+
+// ── An event's invitations: see, cancel, re-send ────────────────────────────
+// Owner decision (10 Dec 2026). The workspace's Participants section lists the
+// invitations naming the open event (features/event-invitations.js).
+//
+// AN INVITATION IS NAMED BY ITS FINGERPRINT (`if_…`, lib/audit.js
+// capabilityFingerprint), never its id: the id is the invitation's bearer
+// capability (its registration link), and the list goes to every reader of the
+// event's people. The routes find the row by recomputing each fingerprint over
+// the event's own invitations.
+//
+// CANCEL takes away THIS EVENT'S PART. An invitation naming other events too
+// stays live for them (this event moves to `cancelled_competition_ids`), so an
+// organiser never cancels another organiser's part. An invitation naming only
+// this event is cancelled WHOLE (`cancelled_at`, and `used_at` stamped), so
+// every claim door — the registration link, the live-invitation lookup by
+// address, the sign-in claim, each asking `used_at IS NULL` — refuses it; for a
+// role scoped to its events that needs every group it names to be one they may
+// write (the groups go with it), else 409. A joined (claimed) invitation is not
+// cancelled: the person is a member, and removal is the participant's row.
+//
+// RE-SEND mails the invitation again through the one mail builder
+// (`renderInvitationMail`): to an address that opted out nothing is sent
+// (answered `reason:"unsubscribed"`), and an invitation whose mail was attempted
+// under INVITATION_RESEND_MIN_MS ago is refused (409, `retry_after_ms`), a send
+// that fails lifting that hold. Its registration link comes back for manual
+// delivery only when the send failed AND `linkRevealableFor` allows.
+const INVITATION_RESEND_MIN_MS = 10 * 60 * 1000;
+const EVENT_INVITATIONS_SQL =
+  "SELECT id, email, competition_ids, group_ids, invited_by, created_at, used_at, user_id, last_send_success, cancelled_at, cancelled_competition_ids, last_sent_at FROM invitations "
+  + "WHERE EXISTS (SELECT 1 FROM json_each(CASE WHEN json_valid(competition_ids) THEN competition_ids ELSE '[]' END) WHERE value=@cid) "
+  + "OR EXISTS (SELECT 1 FROM json_each(CASE WHEN json_valid(cancelled_competition_ids) THEN cancelled_competition_ids ELSE '[]' END) WHERE value=@cid) "
+  + "ORDER BY created_at DESC, rowid DESC";
+
+function _idList(text) {
+  try { const v = JSON.parse(text || "[]"); return Array.isArray(v) ? v.filter(x => typeof x === "string") : []; } catch (_) { return []; }
+}
+
+/** The invitation's state FOR THIS EVENT: waiting, undelivered, opted_out, joined or cancelled. */
+function eventInvitationState(inv, compId) {
+  if (!_idList(inv.competition_ids).includes(compId) || inv.cancelled_at) return "cancelled";
+  if (inv.used_at) return "joined";
+  if (isUnsubscribedAddress(inv.email)) return "opted_out";
+  return inv.last_send_success ? "waiting" : "undelivered";
+}
+
+function _findEventInvitation(compId, key) {
+  if (typeof key !== "string" || !/^if_[0-9a-f]{12}$/.test(key)) return null;
+  return db.prepare(EVENT_INVITATIONS_SQL).all({ cid: compId }).find(inv => capabilityFingerprint(inv.id, "if_") === key) || null;
+}
+
+function _resendCooldownLeft(inv, nowMs) {
+  if (!inv.last_sent_at) return 0;
+  const t = Date.parse(inv.last_sent_at);
+  return Number.isFinite(t) ? Math.max(0, t + INVITATION_RESEND_MIN_MS - nowMs) : 0;
+}
+
+// Scope before existence (an out-of-scope id says nothing about whether it is
+// an event), then 404, then — for a write — the competitor lock.
+function _eventInvitationsGate(req, res, { write = false } = {}) {
+  const id = String(req.params.id);
+  const denied = competitionDenied(req, id);
+  if (denied) { res.status(403).json({ error: denied.message, code: denied.code }); return null; }
+  const comp = getCompetition(id);
+  if (!comp) { res.status(404).json({ error: "Event not found" }); return null; }
+  if (write && refuseCompetitor(res, competitorEditDenied(db, competitorIds(req), comp.id))) return null;
+  return comp;
+}
+
+/** The invitation mail's subject (one definition for every send). */
+function invitationSubject(platformName) { return `${platformName} — You are invited to participate`; }
 
 module.exports = function register(app) {
 app.get("/api/invitations/:id", rateLimit(60_000, 30, "invitation-lookup"), (req, res) => {
@@ -156,7 +285,6 @@ app.post("/api/admin/invitations", requireAdmin, bulkAdminLimit, csrfProtection,
   // v7.21.32 — once per request: this handler loops over the whole invite batch.
   const rctx = reqContext(req);
   const platformName = getPlatformName();
-  const baseUrl = BASE_URL;
   const createdAt = now().toISOString();
   const compIdJson = JSON.stringify(validComps.map(c => c.id));
   // v6.20.0 — resolve target groups: existing ids (that exist) + any newGroups
@@ -313,7 +441,10 @@ app.post("/api/admin/invitations", requireAdmin, bulkAdminLimit, csrfProtection,
   // or check SMTP".
   const queueInviteSend = (invitationId, toEmail, html, text, regLink, isResend, revealLink = true) => {
     sendTasks.push(async () => {
-      const ok = await sendEmailLogged(null, { to: toEmail, subject: `${platformName} — You are invited to participate`, html, text }, "invitation");
+      // The re-send cooldown's clock (the event's invitations list): every send
+      // attempt of an invitation stamps it.
+      db.prepare("UPDATE invitations SET last_sent_at=? WHERE id=?").run(now().toISOString(), invitationId);
+      const ok = await sendEmailLogged(null, { to: toEmail, subject: invitationSubject(platformName), html, text }, "invitation");
       if (ok) {
         db.prepare("UPDATE invitations SET last_send_success=1 WHERE id=?").run(invitationId);
         emailsSent++;
@@ -355,13 +486,9 @@ app.post("/api/admin/invitations", requireAdmin, bulkAdminLimit, csrfProtection,
   // create), and every group it already named is one they may write. The merge
   // itself still happens: adding their own event to a pending invitation is the
   // ordinary case. An unscoped admin sees every invitation and keeps the link.
-  const _scopeForLinks = scopedCompetitionIds(req);
-  const _linkRevealable = (existingCompIds, existingGroupIds) => {
-    if (_scopeForLinks === null) return true;
-    if (!existingCompIds.length) return false;
-    if (existingCompIds.some(cid => !_scopeForLinks.includes(cid))) return false;
-    return existingGroupIds.every(gid => !groupWriteDenied(req, gid));
-  };
+  // The rule is the module's `linkRevealableFor`, shared with the event's
+  // invitations list's Re-send.
+  const _linkRevealable = (existingCompIds, existingGroupIds) => linkRevealableFor(req, existingCompIds, existingGroupIds);
 
   // De-duplicate the input list (case-insensitive on the trimmed form). The
   // client also de-duplicates, but a tampered/scripted caller could send
@@ -706,46 +833,9 @@ app.post("/api/admin/invitations", requireAdmin, bulkAdminLimit, csrfProtection,
     // Helper: render the invitation email for a given invitation id + comp
     // list. Used both for first-time sends and for undelivered-retry sends
     // so the payload is identical (same link, same comp list).
-    const renderInvitationEmail = (invId, comps) => {
-      // v6.9.10: dedicated /register URL replaces the old
-      // `/?invitation=…#register-page` fragment. The client-side
-      // bootstrap still recognises the legacy fragment shape too, so
-      // links that were already sent out continue to work.
-      const regLink = `${baseUrl}/register?invitation=${invId}`;
-      let compSection;
-      if (comps.length) {
-        const compList = comps.map(c => {
-          // v8.12.6 — an event taking late entries names its late-entry deadline
-          // instead of a start and an end that are both past. The two re-send
-          // paths pass a column-naming SELECT, and `eventPolicy` throws on a row
-          // with no `event_kind` rather than guessing, so the line reads the full
-          // row. No recipient timezone: an invitee has no account yet, and
-          // formatEmailDate falls back to UTC and says so.
-          // (review) — the EVENT-level line, deliberately, where the assign and
-          // group-sync mails ask about their recipient (`lateEntryMailLineFor`):
-          // this mail goes only to an address with no account, whose row is
-          // written at registration — after the end, by somebody with nothing on
-          // record in the event — so "you can still take part as a late entrant"
-          // is true of them by construction.
-          const full = getCompetition(c.id);
-          const lateLine = full ? lateEntryMailLine(full, { nowMs }) : null;
-          if (lateLine) return `<li><strong>${escapeHtml(c.name)}</strong><br/>${lateLine}</li>`;
-          // The end, or "No fixed deadline" for an open-ended Program: asked of
-          // the full row too, which names the kind and the deadline.
-          const start = new Date(c.start_time);
-          return `<li><strong>${escapeHtml(c.name)}</strong><br/>Starts: ${formatEmailDate(start)}<br/>Ends: ${eventEndMailText(full || c)}</li>`;
-        }).join("");
-        compSection = `<p>You have been invited to participate in the following event(s):</p><ul style="margin:12px 0">${compList}</ul>`;
-      } else {
-        compSection = `<p>You have been invited to join <strong>${escapeHtml(platformName)}</strong>.</p>`;
-      }
-      const { html, text } = buildEmail(platformName, {
-        body: compSection + `<p>To get started, create your account using the link below.</p>`,
-        linkUrl: regLink, linkText: "Create Your Account",
-        fallbackNote: "If you already have an account, simply log in — you have been assigned automatically.",
-      });
-      return { regLink, html, text };
-    };
+    // The mail itself is the module's `renderInvitationEmail`: one definition
+    // for the first send, the re-invite's retry and the list's Re-send.
+    const renderInvitationEmail = (invId, comps) => renderInvitationMail(invId, comps, { platformName, nowMs });
 
     const liveInvite = db.prepare(LIVE_INVITATION_SQL).get(email);
     if (liveInvite) {
@@ -926,6 +1016,154 @@ app.post("/api/admin/invitations", requireAdmin, bulkAdminLimit, csrfProtection,
     // v8.12.6 — the events admitted through their late-entry window. Absent when none.
     ...(lateComps.size ? { lateEntryCompetitionIds: [...lateComps.keys()] } : {}),
     ...(_inviteMail.deferred ? { emailsDeferred: true } : {}) });
+});
+
+// ── An event's invitations (see the block above `invitationSubject`) ─────────
+app.get("/api/admin/competitions/:id/invitations", requireAdmin, (req, res) => {
+  const comp = _eventInvitationsGate(req, res);
+  if (!comp) return;
+  const lock = competitorEditDenied(db, competitorIds(req), comp.id);
+  const mayEnrol = _actorPermissions(req).perms.has("participants.enrol");
+  const canManage = !lock && mayEnrol;
+  const nowMs = Date.now();
+  const nameOf = new Map();
+  const otherName = (cid) => {
+    if (!nameOf.has(cid)) nameOf.set(cid, getCompetition(cid)?.name || null);
+    return nameOf.get(cid);
+  };
+  const rows = db.prepare(EVENT_INVITATIONS_SQL).all({ cid: comp.id }).map(inv => {
+    const status = eventInvitationState(inv, comp.id);
+    const others = _idList(inv.competition_ids).filter(c => c !== comp.id);
+    // Another event is named only to a reader who may open it; the rest count.
+    const shown = others.filter(c => !competitionDenied(req, c) && otherName(c));
+    const live = status === "waiting" || status === "undelivered" || status === "opted_out";
+    const cooldown = live ? _resendCooldownLeft(inv, nowMs) : 0;
+    const whole = !others.length;
+    let resendRefusal = null;
+    if (!live) resendRefusal = status === "joined" ? "This person has already joined." : "This invitation was cancelled.";
+    else if (status === "opted_out") resendRefusal = "This address opted out of email, so nothing would be sent.";
+    else if (cooldown > 0) resendRefusal = `Sent less than ${INVITATION_RESEND_MIN_MS / 60000} minutes ago. Try again later.`;
+    let cancelRefusal = null;
+    if (!live) cancelRefusal = status === "joined" ? "This person has already joined: remove them from the event instead." : "Already cancelled.";
+    else if (whole && _idList(inv.group_ids).some(gid => groupWriteDenied(req, gid))) cancelRefusal = "It also adds the person to a group you do not manage: ask an administrator to cancel it.";
+    return {
+      key: capabilityFingerprint(inv.id, "if_"),
+      email: inv.email,
+      invited_by: inv.invited_by || null,
+      sent_at: inv.created_at,
+      last_sent_at: inv.last_sent_at || null,
+      joined_at: status === "joined" ? inv.used_at : null,
+      cancelled_at: status === "cancelled" ? (inv.cancelled_at || null) : null,
+      status,
+      other_events: shown.map(c => otherName(c)),
+      other_events_withheld: others.length - shown.length,
+      cancel_removes_whole: whole,
+      can_resend: canManage && !resendRefusal,
+      ...(resendRefusal ? { resend_refusal: resendRefusal } : {}),
+      ...(cooldown > 0 ? { resend_after_ms: cooldown } : {}),
+      can_cancel: canManage && !cancelRefusal,
+      ...(cancelRefusal ? { cancel_refusal: cancelRefusal } : {}),
+    };
+  });
+  res.json({
+    ok: true,
+    invitations: rows,
+    can_manage: canManage,
+    ...(!canManage ? { manage_refusal: lock ? lock.message : "Your role cannot invite people, so it cannot cancel or re-send invitations." } : {}),
+    resend_cooldown_ms: INVITATION_RESEND_MIN_MS,
+  });
+});
+
+app.post("/api/admin/competitions/:id/invitations/:key/cancel", requireAdmin, destructiveAdminLimit, csrfProtection, (req, res) => {
+  const comp = _eventInvitationsGate(req, res, { write: true });
+  if (!comp) return;
+  const inv = _findEventInvitation(comp.id, req.params.key);
+  if (!inv) return res.status(404).json({ error: "Invitation not found.", code: "invitation_not_found" });
+  const state = eventInvitationState(inv, comp.id);
+  if (state === "cancelled") return res.json({ ok: true, already_cancelled: true });
+  if (state === "joined") return res.status(409).json({ error: "This person has already joined the event. Remove them from the event instead.", code: "invitation_already_claimed" });
+  const compIds = _idList(inv.competition_ids);
+  const others = compIds.filter(c => c !== comp.id);
+  const whole = !others.length;
+  if (whole && _idList(inv.group_ids).some(gid => groupWriteDenied(req, gid))) {
+    return res.status(409).json({ error: "This invitation also adds the person to a group you do not manage, so cancelling it would take that away too. Ask an administrator to cancel it.", code: "invitation_groups_outside_scope" });
+  }
+  const actor = getAdminIdentity(req);
+  const nowIso = now().toISOString();
+  const cancelledIds = [...new Set([..._idList(inv.cancelled_competition_ids), comp.id])];
+  let changed = false;
+  const txn = db.transaction(() => {
+    // Compare-and-swap on the event list read above: a re-invite merging another
+    // event in meanwhile is never undone.
+    const r = whole
+      ? db.prepare("UPDATE invitations SET used_at=?, cancelled_at=?, cancelled_competition_ids=? WHERE id=? AND used_at IS NULL AND competition_ids=?")
+          .run(nowIso, nowIso, JSON.stringify(cancelledIds), inv.id, inv.competition_ids)
+      : db.prepare("UPDATE invitations SET competition_ids=?, cancelled_competition_ids=? WHERE id=? AND used_at IS NULL AND competition_ids=?")
+          .run(JSON.stringify(others), JSON.stringify(cancelledIds), inv.id, inv.competition_ids);
+    if (!r.changes) { changed = true; return; }
+    recordCompetitionEvent(comp.id, "invitation_cancelled", actor, {
+      invitation_fp: capabilityFingerprint(inv.id, "if_"), email: inv.email,
+      cancelled: whole ? "invitation" : "this_event", ...reqContext(req),
+    });
+  });
+  runTxnWithMirrorBuffer(() => txn.immediate());
+  if (changed) return res.status(409).json({ error: "This invitation changed while you were looking at it. Reload the list and try again.", code: "invitation_changed" });
+  // A waiting account's "waiting for" (People) reads the live invitation.
+  invalidateAdminParticipantsCache();
+  res.json({ ok: true, cancelled: whole ? "invitation" : "this_event" });
+});
+
+app.post("/api/admin/competitions/:id/invitations/:key/resend", requireAdmin, destructiveAdminLimit, csrfProtection, async (req, res) => {
+  const comp = _eventInvitationsGate(req, res, { write: true });
+  if (!comp) return;
+  const inv = _findEventInvitation(comp.id, req.params.key);
+  if (!inv) return res.status(404).json({ error: "Invitation not found.", code: "invitation_not_found" });
+  const state = eventInvitationState(inv, comp.id);
+  if (state === "joined" || state === "cancelled") {
+    return res.status(409).json({ error: state === "joined" ? "This person has already joined the event." : "This invitation was cancelled.", code: "invitation_not_live" });
+  }
+  // An opt-out is the recipient's choice: nothing is sent, and nothing is stamped.
+  if (state === "opted_out") return res.json({ ok: true, sent: false, reason: "unsubscribed" });
+  const nowMs = Date.now();
+  const nowIso = new Date(nowMs).toISOString();
+  const prevSentAt = inv.last_sent_at || null;
+  const actor = getAdminIdentity(req);
+  let refusal = null;
+  const claim = db.transaction(() => {
+    const r = db.prepare("UPDATE invitations SET last_sent_at=? WHERE id=? AND used_at IS NULL AND (last_sent_at IS NULL OR last_sent_at <= ?)")
+      .run(nowIso, inv.id, new Date(nowMs - INVITATION_RESEND_MIN_MS).toISOString());
+    if (!r.changes) {
+      const cur = db.prepare("SELECT used_at, last_sent_at FROM invitations WHERE id=?").get(inv.id);
+      refusal = (!cur || cur.used_at) ? "not_live" : "too_soon";
+      if (refusal === "too_soon") refusal = { left: _resendCooldownLeft(cur, nowMs) };
+      return;
+    }
+    recordCompetitionEvent(comp.id, "invitation_resent", actor, {
+      invitation_fp: capabilityFingerprint(inv.id, "if_"), email: inv.email, ...reqContext(req),
+    });
+  });
+  runTxnWithMirrorBuffer(() => claim.immediate());
+  if (refusal === "not_live") return res.status(409).json({ error: "This invitation is no longer waiting.", code: "invitation_not_live" });
+  if (refusal) {
+    return res.status(409).json({ error: `This invitation was sent less than ${INVITATION_RESEND_MIN_MS / 60000} minutes ago. Try again later.`, code: "invitation_resend_too_soon", retry_after_ms: refusal.left });
+  }
+  const compIds = _idList(inv.competition_ids);
+  const comps = db.prepare("SELECT id, name, start_time, duration_minutes FROM competitions WHERE id IN (SELECT value FROM json_each(?))").all(JSON.stringify(compIds));
+  const platformName = getPlatformName();
+  const { regLink, html, text } = renderInvitationMail(inv.id, comps, { platformName, nowMs });
+  const send = sendEmailLogged(null, { to: inv.email, subject: invitationSubject(platformName), html, text }, "invitation", { competitionIds: compIds })
+    .then((ok) => {
+      if (ok) db.prepare("UPDATE invitations SET last_send_success=1 WHERE id=?").run(inv.id);
+      // A failed send lifts its own hold (only it: a later attempt's stamp is kept).
+      else db.prepare("UPDATE invitations SET last_send_success=0, last_sent_at=? WHERE id=? AND last_sent_at=?").run(prevSentAt, inv.id, nowIso);
+      return ok;
+    });
+  const delivered = await awaitDeliveryWithDeadline(send, undefined, "invitations:resend-mail");
+  if (delivered === null) return res.json({ ok: true, sent: null, deferred: true });
+  if (delivered) return res.json({ ok: true, sent: true });
+  if (isUnsubscribedAddress(inv.email)) return res.json({ ok: true, sent: false, reason: "unsubscribed" });
+  const reveal = linkRevealableFor(req, compIds, _idList(inv.group_ids));
+  res.json({ ok: true, sent: false, reason: "send_failed", ...(reveal ? { link: regLink } : { linkWithheld: true }) });
 });
 
 // ── CxOne per-competition endpoints ─────────────────────────────────────────

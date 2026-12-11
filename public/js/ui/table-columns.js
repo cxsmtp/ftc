@@ -899,6 +899,9 @@ export const PLAIN_TABLES = {
   // An event's Team & reports section (features/event-team.js): every row is on
   // screen. Where a lead came from and whether they are new are under Columns,
   // so the lead list's default set fits a 1024 px window.
+  // An event's invitations (features/event-invitations.js): every row is on
+  // screen. Sent carries the last send's instant as data-sort-value.
+  'event-invitations': { noun: 'invitation', paged: false, cols: { invitee: { grow: true }, status: { filter: 'enum' }, invited_by: { filter: 'enum' }, sent: { filter: 'date' }, actions: { sort: false, filter: null, fixed: true } } },
   'team-members': { noun: 'member', paged: false, cols: { member: { grow: true }, actions: { sort: false, filter: null } } },
   'team-challenges': { noun: 'question', paged: false, cols: { challenge: { grow: true }, flag: { filter: 'enum' } } },
   'team-accounts': { noun: 'account', paged: false, cols: { company: { grow: true }, signal: { filter: 'enum' } } },

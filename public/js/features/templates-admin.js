@@ -517,6 +517,7 @@ function _forbidReason(key, kind) {
     late_entry_enabled: () => (p.late_entry !== 'allowed' ? `Only a Booth Event takes late entries after it ends.` : ''),
     registration_fields: () => (p.registration_fields_configurable === true ? '' : `${label} always asks the short sign-up form.`),
     leaderboard_mode: () => (p.sessions === 'many' ? '' : `${label} runs in one sitting, so there is one board.`),
+    sessions: () => (p.sessions === 'many' ? '' : `${label} runs in one sitting, so it has no sessions.`),
     clock_start: () => (p.clock_start === 'allowed' ? '' : `${label} has no ranking, so each person's time starts when they enter.`),
     // The one option a kind forbids by keeping it ON: "Do not create Checkmarx
     // One accounts" stays ticked where accounts are never created.
@@ -569,7 +570,20 @@ async function _openEditor(id, mode) {
     // values, not a box: shown as the kind's seed until the template states it
     // or the organiser changes it, and only then sent.
     clockExplicit: Object.prototype.hasOwnProperty.call(s, 'clock_start'),
+    // TEMPLATE SESSIONS (owner decision, 10 Dec 2026). Each session has a key
+    // that never changes while the editor is open, so renaming or reordering one
+    // keeps the questions chosen for it; `taskSessions` maps a question to the
+    // keys of the sessions asking it (absent: every session).
+    sessions: [], taskSessions: new Map(), sessionKey: 0,
   };
+  for (const x of ((t && Array.isArray(t.sessions)) ? t.sessions : [])) {
+    const key = ++state.sessionKey;
+    state.sessions.push({ key, name: x.name, offset: x.offset_minutes, duration: x.duration_minutes });
+    for (const tid of x.task_ids || []) {
+      if (!state.taskSessions.has(tid)) state.taskSessions.set(tid, new Set());
+      state.taskSessions.get(tid).add(key);
+    }
+  }
   const clock0 = (s.clock_start === 'entry' || s.clock_start === 'first_open') ? s.clock_start : _kindClockSeed(kind0);
   // The ranking (per-session question sets): "both" is the per-session mode with
   // an overall board beside it.
@@ -616,6 +630,12 @@ async function _openEditor(id, mode) {
           <div class="form-group tpl-ed-opt" data-opt="leaderboard_mode"><label for="tpl-ed-leaderboard_mode">With sessions, the ranking is</label><select id="tpl-ed-leaderboard_mode"><option value="per_slot"${lbChoice0 === 'per_slot' ? ' selected' : ''}>A winner per session</option><option value="global"${lbChoice0 === 'global' ? ' selected' : ''}>One overall winner</option><option value="both"${lbChoice0 === 'both' ? ' selected' : ''}>Both: per session and overall</option></select>
             <label class="checkbox-row"><input type="checkbox" id="tpl-ed-leaderboard_percent"${s.leaderboard_percent && lbChoice0 !== 'per_slot' ? ' checked' : ''}/> <span>Turn scores into percentages on the overall board</span></label></div>
           <p class="tpl-ed-why" data-why="leaderboard_mode" hidden></p>
+        </fieldset>
+        <fieldset class="tpl-ed-group" data-opt="sessions" aria-describedby="tpl-ed-sess-lede"><legend class="t-eyebrow">Sessions</legend>
+          <div class="help-label-row"><p class="t-small t-muted" id="tpl-ed-sess-lede">For a Competition run in sittings. Each session starts some minutes after the event's start; the first starts with it. Two or more, or none.</p><span data-help="templates.sessions" data-help-label="Sessions"></span></div>
+          <p class="tpl-ed-why" data-why="sessions" hidden></p>
+          <ol class="tpl-ed-sessions" id="tpl-ed-sessions"></ol>
+          <div><button type="button" class="btn sm secondary" id="tpl-ed-sess-add" data-tpl-sess-op="add">+ Add session</button></div>
         </fieldset>
         <fieldset class="tpl-ed-group"><legend class="t-eyebrow">Questions</legend>
           <p class="t-small t-muted tpl-ed-task-order">Events number their questions by difficulty, then title.</p>
@@ -691,8 +711,65 @@ async function _openEditor(id, mode) {
     const tid = b.dataset.tplTask, op = b.dataset.op;
     const i = state.tasks.findIndex(x => x.id === tid);
     if (op === 'add' && i < 0 && !state.noLib) { const lt = (_libTasks || []).find(x => x.id === tid); if (lt && !_competingIn(lt).length) state.tasks.push({ id: lt.id, title: lt.title, difficulty: lt.difficulty }); }
-    if (op === 'remove' && i >= 0) { state.tasks.splice(i, 1); if (state.refused && state.refused.id === tid) state.refused = null; }
+    if (op === 'remove' && i >= 0) { state.tasks.splice(i, 1); state.taskSessions.delete(tid); if (state.refused && state.refused.id === tid) state.refused = null; }
     _renderTasks(ov, state); _renderTaskResults(ov, state); sync();
+  });
+  // Sessions: add, remove and move re-draw the list (and the questions' session
+  // boxes); typing in a session only updates its state, so the caret stays.
+  ov.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-tpl-sess-op]');
+    if (!b || b.disabled) return;
+    const op = b.dataset.tplSessOp;
+    const i = state.sessions.findIndex(x => String(x.key) === b.dataset.key);
+    if (op === 'add') {
+      // A new session starts as the latest one ends, as long as it.
+      const ends = (x) => (Number.isFinite(x.offset) ? x.offset : 0) + (Number.isFinite(x.duration) ? x.duration : 60);
+      const last = state.sessions.reduce((a, x) => (!a || ends(x) > ends(a) ? x : a), null);
+      const key = ++state.sessionKey;
+      state.sessions.push({ key, name: `Session ${state.sessions.length + 1}`, offset: last ? ends(last) : 0, duration: last && Number.isFinite(last.duration) ? last.duration : 60 });
+      _renderSessions(ov, state, key);
+    } else if (i >= 0 && op === 'remove') {
+      const gone = state.sessions[i].key;
+      state.sessions.splice(i, 1);
+      // A question asked only there is asked in every session again.
+      for (const [tid, set] of state.taskSessions) { set.delete(gone); if (!set.size) state.taskSessions.delete(tid); }
+      _renderSessions(ov, state, state.sessions[Math.min(i, state.sessions.length - 1)]?.key, 'remove');
+    } else if (i >= 0 && (op === 'up' || op === 'down')) {
+      const j = op === 'up' ? i - 1 : i + 1;
+      if (j < 0 || j >= state.sessions.length) return;
+      [state.sessions[i], state.sessions[j]] = [state.sessions[j], state.sessions[i]];
+      _renderSessions(ov, state, state.sessions[j].key, op);
+    } else return;
+    _renderTasks(ov, state); sync();
+  });
+  ov.querySelector('#tpl-ed-sessions').addEventListener('input', (e) => {
+    const row = e.target.closest('[data-sess-key]');
+    const sess = row && state.sessions.find(x => String(x.key) === row.dataset.sessKey);
+    if (!sess) return;
+    const f = e.target.dataset.sessField;
+    if (f === 'name') { sess.name = e.target.value; _renderTasks(ov, state); }
+    if (f === 'offset') sess.offset = e.target.value === '' ? NaN : Number(e.target.value);
+    if (f === 'duration') sess.duration = e.target.value === '' ? NaN : Number(e.target.value);
+  });
+  // A question's sessions: at least one stays ticked (unticking every one would
+  // take it out of the event, which is the Remove button's job).
+  ov.querySelector('#tpl-ed-tasks').addEventListener('change', (e) => {
+    const box = e.target.closest('input[data-tsq-task]');
+    if (!box) return;
+    const tid = box.dataset.tsqTask;
+    const all = state.sessions.map(x => x.key);
+    const cur = new Set(state.taskSessions.get(tid) || all);
+    const key = Number(box.dataset.tsqKey);
+    if (box.checked) cur.add(key); else cur.delete(key);
+    const note = ov.querySelector(`[data-tsq-why="${CSS.escape(tid)}"]`);
+    if (!cur.size) {
+      box.checked = true;
+      if (note) { note.textContent = 'A question is asked in at least one session. To leave it out of the template, remove it.'; note.hidden = false; }
+      return;
+    }
+    if (note) { note.textContent = ''; note.hidden = true; }
+    if (all.every(k => cur.has(k))) state.taskSessions.delete(tid); else state.taskSessions.set(tid, cur);
+    sync();
   });
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -700,7 +777,7 @@ async function _openEditor(id, mode) {
     btn.disabled = true;
     try { await _saveEditor(ov, state, close); } finally { if (document.body.contains(btn)) btn.disabled = false; }
   });
-  _renderTasks(ov, state); _renderTaskResults(ov, state); sync();
+  _renderSessions(ov, state); _renderTasks(ov, state); _renderTaskResults(ov, state); sync();
   setTimeout(() => ov.querySelector('#tpl-ed-name')?.focus(), 0);
 }
 
@@ -745,6 +822,39 @@ function _competingWhy(t, lead) {
 // The editor's controls whose change re-judges the template's challenges.
 const _REJUDGES_TASKS = new Set(['tpl-ed-kind', 'tpl-ed-staff_compete']);
 
+// THE SESSIONS LIST. Re-drawn only by add, remove and move (typing updates the
+// state in place, so the caret never jumps). `focusKey` is the session whose
+// control takes focus after a change of the list: the moved one keeps the
+// button pressed (`op`), a new one its name, a removal the neighbour's Remove.
+function _renderSessions(ov, state, focusKey, op) {
+  const ol = ov.querySelector('#tpl-ed-sessions');
+  if (!ol) return;
+  const n = state.sessions.length;
+  const num = (v) => (Number.isFinite(v) ? esc(String(v)) : '');
+  setSafeHtml(ol, n ? state.sessions.map((x, i) => {
+    const label = (x.name || '').trim() || `Session ${i + 1}`;
+    const id = `tpl-ed-sess-${esc(String(x.key))}`;
+    return `<li class="tpl-ed-sess" data-sess-key="${esc(String(x.key))}">
+      <div class="form-group tpl-ed-sess-name"><label for="${id}-name">Session ${i + 1} name</label><input id="${id}-name" type="text" maxlength="120" data-sess-field="name" value="${esc(x.name || '')}"/></div>
+      <div class="form-group tpl-ed-sess-num"><label for="${id}-offset">Starts after (minutes)</label><input id="${id}-offset" type="number" min="0" max="525600" step="1" inputmode="numeric" data-sess-field="offset" value="${num(x.offset)}"/></div>
+      <div class="form-group tpl-ed-sess-num"><label for="${id}-duration">Runs for (minutes)</label><input id="${id}-duration" type="number" min="1" max="525600" step="1" inputmode="numeric" data-sess-field="duration" value="${num(x.duration)}"/></div>
+      <div class="tpl-ed-sess-actions">
+        <button type="button" class="btn sm secondary" data-tpl-sess-op="up" data-key="${esc(String(x.key))}"${i === 0 ? ' disabled' : ''} aria-label="Move up — ${esc(label)}">${ICO.arrowUp}</button>
+        <button type="button" class="btn sm secondary" data-tpl-sess-op="down" data-key="${esc(String(x.key))}"${i === n - 1 ? ' disabled' : ''} aria-label="Move down — ${esc(label)}">${ICO.arrowDown}</button>
+        <button type="button" class="btn sm secondary" data-tpl-sess-op="remove" data-key="${esc(String(x.key))}" aria-label="Remove ${esc(label)}">${ICO.x}</button>
+      </div></li>`;
+  }).join('') : '<li class="ws-empty">No sessions: an event made from this template runs as one sitting.</li>');
+  if (focusKey === undefined || focusKey === null) {
+    if (op === 'remove') ov.querySelector('#tpl-ed-sess-add')?.focus();
+    return;
+  }
+  const row = ol.querySelector(`[data-sess-key="${CSS.escape(String(focusKey))}"]`);
+  const target = op === 'up' || op === 'down'
+    ? (row?.querySelector(`[data-tpl-sess-op="${op}"]:not([disabled])`) || row?.querySelector('[data-tpl-sess-op]:not([disabled])'))
+    : op === 'remove' ? row?.querySelector('[data-tpl-sess-op="remove"]') : row?.querySelector('[data-sess-field="name"]');
+  target?.focus();
+}
+
 function _renderTasks(ov, state) {
   const ul = ov.querySelector('#tpl-ed-tasks');
   if (!ul) return;
@@ -754,8 +864,20 @@ function _renderTasks(ov, state) {
   // the role reads the library, else the save's own refusal naming it (task_id).
   const why = (t) => _competingIn(lib(t.id)).length ? _competingWhy(lib(t.id), 'Remove it to save: ')
     : (state.refused && state.refused.id === t.id ? `${state.refused.message} Remove it to save.` : '');
+  // Which sessions ask each question: a box per session, where the type runs
+  // sessions and the template has two or more.
+  const kind = ov.querySelector('#tpl-ed-kind')?.value || '';
+  const sessOn = state.sessions.length >= 2 && !_forbidReason('sessions', kind);
+  const sessBoxes = (t) => {
+    if (!sessOn) return '';
+    const chosen = state.taskSessions.get(t.id);
+    return `<fieldset class="tpl-ed-tsq"><legend class="tpl-ed-tsq-legend">Asked in</legend>${state.sessions.map((x, i) => {
+      const label = (x.name || '').trim() || `Session ${i + 1}`;
+      return `<label class="tpl-ed-tsq-opt"><input type="checkbox" data-tsq-task="${esc(t.id)}" data-tsq-key="${esc(String(x.key))}"${!chosen || chosen.has(x.key) ? ' checked' : ''} aria-label="${esc(`${label} — ask “${t.title || 'this question'}” in this session`)}"/> <span>${esc(label)}</span></label>`;
+    }).join('')}<small class="tpl-ed-why" data-tsq-why="${esc(t.id)}" role="status" hidden></small></fieldset>`;
+  };
   setSafeHtml(ul, state.tasks.length ? state.tasks.map((t) => `<li class="tpl-ed-task"><span class="tpl-ed-task-title">${esc(t.title || 'Question')}</span><small class="t-muted">${esc(t.difficulty || '')}</small>${why(t) ? `<small class="tpl-ed-why">${esc(why(t))}</small>` : ''}
-      <button type="button" class="btn sm secondary" data-tpl-task="${esc(t.id)}" data-op="remove" aria-label="Remove ${esc(t.title || 'question')}">${ICO.x}</button></li>`).join('')
+      <button type="button" class="btn sm secondary" data-tpl-task="${esc(t.id)}" data-op="remove" aria-label="Remove ${esc(t.title || 'question')}">${ICO.x}</button>${sessBoxes(t)}</li>`).join('')
     : '<li class="ws-empty">No questions yet: events start empty and you add them in the workspace.</li>');
 }
 
@@ -835,6 +957,21 @@ function _syncEditor(ov, state) {
     const note = ov.querySelector(`[data-why="${key}"]`);
     if (note) { note.textContent = why; note.hidden = !why; }
   }
+  // Sessions: a type without them shows its reason, its rows read-only (kept
+  // in the editor, so switching back finds them; never sent for this type).
+  {
+    const why = _forbidReason('sessions', kind);
+    const box = ov.querySelector('[data-opt="sessions"]');
+    const note = ov.querySelector('[data-why="sessions"]');
+    if (box) {
+      box.classList.toggle('is-disabled', !!why);
+      for (const c of box.querySelectorAll('#tpl-ed-sessions input,#tpl-ed-sessions button,#tpl-ed-sess-add')) c.disabled = !!why;
+    }
+    if (note) { note.textContent = why ? `${why}${state.sessions.length ? ' The sessions below are not saved with this type.' : ''}` : ''; note.hidden = !why; }
+    const tasksUl = ov.querySelector('#tpl-ed-tasks');
+    const showsBoxes = !!(tasksUl && tasksUl.querySelector('.tpl-ed-tsq'));
+    if (showsBoxes !== (state.sessions.length >= 2 && !why)) _renderTasks(ov, state);
+  }
   // Percentages rank an overall board: off, and unticked, with per-session winners only.
   const lbSel = ov.querySelector('#tpl-ed-leaderboard_mode'), lbPct = ov.querySelector('#tpl-ed-leaderboard_percent');
   if (lbSel && lbPct && !lbSel.disabled) {
@@ -866,6 +1003,7 @@ function _syncEditor(ov, state) {
     v.settings.measure_presence ? `Time on the platform recorded${v.settings.time_basis === 'presence' ? ' and used for ties' : ''}` : null,
     p.clock_start === 'allowed' ? (ov.querySelector('#tpl-ed-clock_start')?.value === 'entry' ? 'Each clock starts on entry' : "Each clock starts at the person's first question") : null,
     v.settings.staff_compete ? 'Staff compete' : null,
+    v.sessions.length ? `${v.sessions.length} sessions${v.sessions.some(x => x.task_ids.length) ? ', each with its own questions' : ''}` : null,
     (on('cxone_disabled') || _forbidReason('cxone_disabled', kind)) ? 'No Checkmarx One accounts' : 'Checkmarx One accounts on enrolment',
     `${state.tasks.length} question${state.tasks.length === 1 ? '' : 's'}`,
   ].filter(Boolean);
@@ -902,9 +1040,15 @@ function _readEditor(ov, state) {
   }
   const tags = val('tags').value.split(',').map(x => x.trim()).filter(Boolean);
   if (tags.length) settings.tags = tags;
+  // Sessions only where the type runs them; each names the questions asked in
+  // it when they are not asked in every session.
+  const sessions = _forbidReason('sessions', kind) ? [] : state.sessions.map(x => ({
+    name: String(x.name || '').trim(), offset_minutes: x.offset, duration_minutes: x.duration,
+    task_ids: state.tasks.filter(t => state.taskSessions.has(t.id) && state.taskSessions.get(t.id).has(x.key)).map(t => t.id),
+  }));
   return {
     name: val('name').value.trim(), description: val('desc').value.trim(), event_kind: kind,
-    settings, task_ids: state.tasks.map(t => t.id),
+    settings, task_ids: state.tasks.map(t => t.id), sessions,
   };
 }
 
@@ -914,6 +1058,15 @@ async function _saveEditor(ov, state, close) {
   if (!body.name) { err('Give the template a name.'); ov.querySelector('#tpl-ed-name').focus(); return; }
   if (!body.event_kind) { err('Choose an event type.'); ov.querySelector('#tpl-ed-kind').focus(); return; }
   if (!(body.settings.duration_minutes >= 1)) { err('Say how long events made from it run.'); ov.querySelector('#tpl-ed-duration').focus(); return; }
+  if (body.sessions.length === 1) { err('A template holds two or more sessions, or none. Add another session, or remove this one.'); ov.querySelector('#tpl-ed-sess-add').focus(); return; }
+  for (let i = 0; i < body.sessions.length; i++) {
+    const x = body.sessions[i];
+    const row = ov.querySelectorAll('#tpl-ed-sessions [data-sess-key]')[i];
+    if (!x.name) { err(`Give session ${i + 1} a name.`); row?.querySelector('[data-sess-field="name"]')?.focus(); return; }
+    if (!Number.isInteger(x.offset_minutes) || x.offset_minutes < 0) { err(`Say when “${x.name}” starts, in whole minutes after the event's start (0 or more).`); row?.querySelector('[data-sess-field="offset"]')?.focus(); return; }
+    if (!Number.isInteger(x.duration_minutes) || x.duration_minutes < 1) { err(`Say how long “${x.name}” runs, in whole minutes (1 or more).`); row?.querySelector('[data-sess-field="duration"]')?.focus(); return; }
+  }
+  if (body.sessions.length && !body.sessions.some(x => x.offset_minutes === 0)) { err('The first session starts with the event: give one session a start of 0 minutes.'); ov.querySelector('#tpl-ed-sessions [data-sess-field="offset"]')?.focus(); return; }
   const editing = state.mode === 'edit' && state.id;
   if (editing && state.updatedAt) body.expectedUpdatedAt = state.updatedAt;
   let r = null, d = {};

@@ -71,11 +71,23 @@ const ROOT = path.join(__dirname, "..");
 // 56241 -> 57673 and brotli 52368 -> 53783, page gzip 33907 -> 35569 and brotli
 // 31536 -> 33165, script gzip 359960 -> 375387 and brotli 315200 -> 328925
 // (the declutter screens, the template editor's Topic filter, the account doors
-// on Roles & permissions and the dialog toast placement included).
+// on Roles & permissions and the dialog toast placement included); then script
+// gzip 375387 -> 377499 and brotli 328925 -> 330759 (an event's invitations
+// list, 10 Dec 2026, measured as the delta over its base with this spec's own
+// procedure: the module features/event-invitations.js and its card); then
+// gzip 377499 -> 379325 and brotli 330759 -> 332271 (the Issued list's bulk
+// certificate re-send, owner decision 10 Dec 2026: measured +1826 B gzip and
+// +1512 B brotli over its base, the row boxes, selection bar, "Re-send to
+// everyone not yet emailed", its confirmation, summary toast and help tip); then
+// gzip 379325 -> 382240 and brotli 332271 -> 334950 (templates that keep
+// sessions, owner decision 10 Dec 2026: measured +2843 B gzip and +2615 B
+// brotli over its base, the template editor's Sessions section and "Asked in"
+// boxes, the event form adopting a template's spawned sessions, the save and
+// clone messages; plus rounding).
 const AT_RULING = {
   stylesheet: { gzip: 57673, br: 53783 },
   page: { gzip: 35569, br: 33165 },
-  script: { gzip: 375387, br: 328925 },
+  script: { gzip: 382240, br: 334950 },
 };
 const BUDGET = Object.fromEntries(Object.entries(AT_RULING).map(([k, v]) =>
   [k, { gzip: Math.ceil(v.gzip * 1.05), br: Math.ceil(v.br * 1.05) }]));

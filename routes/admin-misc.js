@@ -14,7 +14,7 @@ const { swallowed } = require("../lib/best-effort");
 const fs = require("fs");
 const { PLATFORM_VERSION, SERVER_STARTED_AT, DATA_DIR, UPLOADS_DIR } = require("../lib/config");
 const { decodeCxOneApiKey } = require("../lib/cxone");
-const { transporter, resolveSender, smtpHealthy, smtpLastCheck, withSmtpSlot } = require("../lib/email");
+const { transporter, resolveSender, smtpHealthy, smtpLastCheck, withSmtpSlot, mailConfigured } = require("../lib/email");
 const { BUILD_INFO } = require("../lib/build-info");
 const { backupStatusCached } = require("../lib/backup-status");
 const { getPlatformName } = require("../lib/settings");
@@ -96,6 +96,10 @@ app.get("/api/admin/alerts", requireAdmin, (req, res) => {
   const alerts = listOpenAlerts(who).map(a => (a.competition_id ? { ...a, can_set_trusted_ips: _canSetTrustedIps(req, perms, a.competition_id) } : a));
   res.json({
     alerts, isSuperAdmin: !!req.session.isSuperAdmin, smtp_healthy: smtpHealthy(),
+    // Mail off (owner decision, 10 Dec 2026): no relay in force, nothing is sent.
+    // The banner says so until a relay is saved; read live, so it goes on the
+    // first tick after a save.
+    mail_configured: mailConfigured(),
     ...(req.session.isSuperAdmin ? { cxone_withdrawals_attention: cxOneWithdrawalAttentionCount() } : {}),
   });
 });
@@ -242,6 +246,7 @@ app.get("/api/admin/system-health", requireAdmin, systemHealthLimit, (req, res) 
     database_schema_ok: h.schema === true,
     maintenance: h.maintenance === true,
     smtp_healthy: smtp === true ? true : smtp === false ? false : null,
+    mail_configured: mailConfigured(),
     smtp_checked_at: (smtpLastCheck() || {}).at || null,
     build: { commit: BUILD_INFO.commit, built_at: BUILD_INFO.built_at, channel: BUILD_INFO.channel },
     uptime_seconds: Math.floor(process.uptime()),
@@ -371,7 +376,7 @@ app.post("/api/admin/test-email", requireSuperAdmin, csrfProtection, async (req,
     try {
       recordOrphanedAuditEvent("email", to, "test_email_sent", adminId, { ok: false, error: errMsg, ...ctx });
     } catch (auditErr) { swallowed("admin-misc:test-email-failure-audit", auditErr); }
-    res.status(502).json({ ok: false, error: errMsg });
+    res.status(502).json({ ok: false, error: errMsg, ...(e && e.code === "mail_off" ? { code: "mail_off" } : {}) });
   }
 });
 

@@ -1916,6 +1916,17 @@ for (const sql of [
 {
   const invCols = db.prepare("PRAGMA table_info(invitations)").all().map(c => c.name);
   if (!invCols.includes("invited_by_id")) db.exec("ALTER TABLE invitations ADD COLUMN invited_by_id TEXT");
+  // AN EVENT'S INVITATIONS LIST (owner decision, 10 Dec 2026; routes/invitations.js
+  // "the event's invitations"): Cancel and Re-send. `cancelled_at` marks a whole
+  // invitation cancelled (its `used_at` is stamped too, so every claim door, each
+  // of which asks `used_at IS NULL`, refuses it); `cancelled_competition_ids` the
+  // events whose part was cancelled (the list still shows it there, as
+  // Cancelled); `last_sent_at` when its mail was last attempted, the re-send
+  // cooldown's clock. Every send and both writes name them, so the ALTERs sit
+  // outside any catch: a swallowed failure would fail every invitation send.
+  if (!invCols.includes("cancelled_at")) db.exec("ALTER TABLE invitations ADD COLUMN cancelled_at TEXT");
+  if (!invCols.includes("cancelled_competition_ids")) db.exec("ALTER TABLE invitations ADD COLUMN cancelled_competition_ids TEXT NOT NULL DEFAULT '[]'");
+  if (!invCols.includes("last_sent_at")) db.exec("ALTER TABLE invitations ADD COLUMN last_sent_at TEXT");
 }
 
 // v6.18.16 — optimistic-concurrency token on competition_timeslots.
@@ -2972,6 +2983,14 @@ try {
   if (!_tplCols.includes("protected")) db.exec("ALTER TABLE event_templates ADD COLUMN protected INTEGER NOT NULL DEFAULT 0");
   if (!_tplCols.includes("deleted_at")) db.exec("ALTER TABLE event_templates ADD COLUMN deleted_at TEXT");
   db.exec("CREATE INDEX IF NOT EXISTS idx_event_templates_deleted_at ON event_templates(deleted_at)");
+  // TEMPLATE SESSIONS (owner decision, 10 Dec 2026: "templates/clones that keep
+  // sessions and each session's questions"). A JSON array of
+  // {name, offset_minutes, duration_minutes, task_ids}: each session's start as
+  // minutes after the event's start, its length, and the questions asked ONLY in
+  // chosen sessions (routes/competitions.js `_bpValidateTemplateSessions`). The
+  // template routes write it, so the ALTER is outside try/catch, and it is in
+  // REQUIRED_COLUMNS. The DEFAULT '[]' is its backfill: no session.
+  if (!_tplCols.includes("sessions")) db.exec("ALTER TABLE event_templates ADD COLUMN sessions TEXT NOT NULL DEFAULT '[]'");
 }
 try {
   const done = db.prepare("SELECT value FROM settings WHERE key='event_templates_builtin_key_at'").get();
