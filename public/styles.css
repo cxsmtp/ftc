@@ -4115,9 +4115,9 @@ h1[tabindex="-1"],h2[tabindex="-1"],.page[tabindex="-1"],.admin-tab-pane[tabinde
    the smtp-banner class too, so the token pair, its load-bearing fallback and the
    [hidden] rule are shared rather than copied) and adds one trailing action: the
    text takes the free width and the button wraps below it on a narrow screen. */
-.cxone-withdrawal-banner{flex-wrap:wrap;align-items:center}
-.cxone-withdrawal-banner .cxone-withdrawal-banner-text{flex:1 1 16rem;min-width:0}
-.cxone-withdrawal-banner .btn{flex-shrink:0}
+.cxone-withdrawal-banner,.smtp-banner.mail-off-banner{flex-wrap:wrap;align-items:center}
+.cxone-withdrawal-banner .cxone-withdrawal-banner-text,.mail-off-banner .smtp-banner-text{flex:1 1 16rem;min-width:0}
+.cxone-withdrawal-banner .btn,.mail-off-banner .btn{flex-shrink:0}
 
 /* ── v8.1.0 (PR 13) — the event-KIND chip, chooser and locked display ─────────
    The chip is the category ribbon's construction: the accent ink (--accent2)

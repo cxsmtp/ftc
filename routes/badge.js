@@ -2152,6 +2152,11 @@ module.exports = function register(app) {
     if (_accountNeverIssued(db.prepare("SELECT blocked, denied_at, approved FROM users WHERE id=?").get(userId))) {
       return res.status(409).json({ error: "Not sent: this participant's account is blocked, denied or not approved.", code: "account_inactive" });
     }
+    // Mail off (no relay in force): refused before the render and the ledger, so
+    // nothing is recorded as an attempt that could never have gone anywhere.
+    if (!require("../lib/email").mailConfigured()) {
+      return res.status(409).json({ error: "Not sent: email is off on this server (no mail server is set). A superadmin can set one in Settings → Email (SMTP).", code: "mail_off" });
+    }
     // The send awaits a PDF render, so the admin is re-asked AFTER it, at the send
     // (`recheck`, run synchronously just before the mail goes out): an admin
     // blocked, demoted or deleted meanwhile sends nothing.

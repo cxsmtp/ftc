@@ -173,7 +173,7 @@ sign-ups otherwise apply.
 ### Prerequisites
 
 - **Node.js 20 LTS or newer** (the server uses `better-sqlite3` which ships prebuilt binaries for Node 20+; the `engines` field in `package.json` enforces `>=20`). `node --version` should print `v20.x` or higher. **Production runs `node:26-alpine`** (see the `Dockerfile`), and CI is held in lockstep with it, so prefer 26 locally too.
-- **A local SMTP sink for development** — the server refuses to start without `SMTP_HOST` set. Point it at [`mailpit`](https://github.com/axllent/mailpit), [`smtp4dev`](https://github.com/rnwood/smtp4dev), or [`maildev`](https://github.com/maildev/maildev) so sign-in code, sign-up code, password-notice and approval emails have somewhere to land. In production, point it at your real SMTP relay (see SMTP Setup below).
+- **A local SMTP sink for development** (optional) — without `SMTP_HOST` the server starts with **email off**: nothing is sent, sign-in codes cannot reach anyone, and a superadmin sees a banner until a mail server is saved in Settings → Email (SMTP). Point it at [`mailpit`](https://github.com/axllent/mailpit), [`smtp4dev`](https://github.com/rnwood/smtp4dev), or [`maildev`](https://github.com/maildev/maildev) so sign-in code, sign-up code, password-notice and approval emails have somewhere to land. In production, point it at your real SMTP relay (see SMTP Setup below).
 - **Docker + docker-compose** (optional — only if you run the bundled container build). Otherwise just `node server.js`.
 - **Playwright browsers** (only if you plan to run the test suite). `npm install` pulls in `@playwright/test` but NOT the browser binaries; install Chromium with `npx playwright install chromium`. For the opt-in cross-browser smoke (`npm run test:cross`) also install Firefox + WebKit: `npx playwright install firefox webkit` plus `sudo npx playwright install-deps firefox webkit`. **Not once, though: re-run the install after every Playwright version change** (a `package-lock.json` that moves `@playwright/test`). Each Playwright release pins its own browser builds and does not reuse the previous ones, so skipping it fails every test with *"Executable doesn't exist"* — and on a no-root host re-run `npm run test:cross:setup` as well (see *Cross-browser testing*).
 - **`@axe-core/playwright`** is already pulled by `npm install` — no separate step. The axe a11y tests run as part of `npm test` via the same `npx playwright test` invocation.
@@ -184,7 +184,7 @@ sign-ups otherwise apply.
 # Install dependencies (also compiles better-sqlite3 against the local Node)
 npm install
 
-# Start the server (BASE_URL, SMTP_HOST, DATA_DIR and UPLOADS_DIR are required)
+# Start the server (BASE_URL, DATA_DIR and UPLOADS_DIR are required; without SMTP_HOST email is off)
 DATA_DIR=./data UPLOADS_DIR=./uploads BASE_URL=http://localhost:3000 SMTP_HOST=localhost node server.js
 
 # ...or `npm start` / `npm run dev`, which supply DATA_DIR=./data and UPLOADS_DIR=./uploads for you
@@ -218,7 +218,7 @@ Open `http://localhost:3000` in your browser, type `superadmin` (the built-in ac
 | `DATA_DIR` | **required** | Directory for the SQLite database, attachments, logs and the password file. **There is deliberately no default (v8.8.26.)** `db.js` opens the database at require time, so a process that guessed this path would attach to whichever data directory happened to sit beside the code — in practice a live deployment's, silently. The image sets `/app/data`, and `npm start` / `npm run dev` default to `./data` unless you export your own, so nothing about an ordinary deployment changes; what changes is that a script or a one-off `node -e` now refuses rather than guessing. That includes the two operator scripts: since v8.13.4 `scripts/backup.sh` and `scripts/purge.sh` exit non-zero without it, where they used to fall back to `<repo>/data` — so a cron line or `sudo` invocation must set it (see *Backup & disaster recovery*). |
 | `UPLOADS_DIR` | **required** | Directory for in-flight submission uploads — a **separate filesystem** from `DATA_DIR` (the upload capacity check measures free space on both). **No default since v8.8.27**, for a sharper reason than `DATA_DIR`'s: the server *sweeps* this directory at every boot, so a guessed path is one it DELETES from. The image sets `/app/uploads`; `npm start` / `npm run dev` default to `./uploads` unless you export your own. |
 | `NODE_ENV` | — | Set to `production` for secure cookies and the minified JS bundle. Secure cookies are **also** enabled on their own by an `https://` `BASE_URL` or by any non-false `TRUST_PROXY`, so a plain-HTTP deployment must leave all three off — otherwise express-session drops every session cookie and `GET /api/csrf-token` answers `503 session_cookie_blocked`. |
-| `SMTP_HOST` | **required for the first start** | SMTP server hostname. The server refuses to start when neither this nor a mail server saved in **Settings → Email (SMTP)** names a relay. A mail server saved there replaces `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` and `EMAIL_FROM` as a whole (see **SMTP Setup**). |
+| `SMTP_HOST` | unset (email off) | SMTP server hostname. When neither this nor a mail server saved in **Settings → Email (SMTP)** names a relay, the server still starts, with **email off**: nothing is sent, and a superadmin sees a banner until a relay is saved (see **Running without a mail server**). A mail server saved there replaces `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` and `EMAIL_FROM` as a whole (see **SMTP Setup**). |
 | `SMTP_PORT` | `587` | SMTP server port. `465` is TLS from the first byte; any other port requires STARTTLS. |
 | `SMTP_USER` | — | SMTP authentication username |
 | `SMTP_PASS` | — | SMTP authentication password. It can instead be entered once in **Settings → Email (SMTP)**, where it is stored encrypted, after which this variable (or the secret it comes from) can be removed. |
@@ -238,7 +238,7 @@ Open `http://localhost:3000` in your browser, type `superadmin` (the built-in ac
 | `LOG_LEVEL` | `info` | Minimum app-log level (`debug` / `info` / `warn` / `error`). |
 | `LOG_SCAN_BUDGET` | `200000` | Maximum log lines `GET /api/admin/logs` walks per request (floor 1000). It decides whether a filtered read can report an EXACT total — and therefore whether the Logs pager's page count, **Last** and jump-to-page are live. On the Audit log a walk it cuts says how far back it searched, and **Next** continues from there. Raise it for a very large log on fast storage; the cost is CPU per request in a single-process server. |
 | `LOG_SORT_MAX_WINDOW` | `25000` | Deepest `offset + limit` for which a filtered Logs read is ranked across every match (floor 100). Beyond it the read falls back to ordering the page in hand and says so. Peak retention is 2x this many parsed rows (~28 MB at the default). |
-| `LOG_CONSOLE_MIRROR` | on in dev/test, off in production | Also emit each structured log line to stdout. Set `0`/`1` to force. When it is off, a process that exits on a failure still writes its last minute of error lines to stderr, so a refused start-up (a missing `SMTP_HOST`, say) shows in `docker logs`. |
+| `LOG_CONSOLE_MIRROR` | on in dev/test, off in production | Also emit each structured log line to stdout. Set `0`/`1` to force. When it is off, a process that exits on a failure still writes its last minute of error lines to stderr, so a refused start-up (a missing `BASE_URL`, say) shows in `docker logs`. |
 | `LOG_DISABLE_ACCESS` | off | Set `1` to skip the per-request access log entirely. |
 | `LOG_MIN_FREE_MB` / `LOG_MIN_FREE_PCT` | `500` / `5` | When free disk falls below the larger floor, delete the oldest rotated log files (never today's) until it is back above. |
 | `PERF_SPAN_SLOW_MS` | `300` | Threshold for the `[perf-span]` slow-request line. On the submit span this is the **server** share: time spent waiting for a participant to finish sending their request body is reported separately as a slow *client* upload at `info` level, so a weak venue connection is not mistaken for a slow endpoint. |
@@ -265,7 +265,7 @@ Open `http://localhost:3000` in your browser, type `superadmin` (the built-in ac
 >
 > If mail stops working after upgrading, your relay is not offering STARTTLS. Point `SMTP_HOST` at a TLS-capable relay, use port 465, or — for a local capture server only — set `SMTP_ALLOW_PLAINTEXT=1`. The startup SMTP health probe names this explicitly when TLS is the cause. Local capture servers (`mailpit`, `smtp4dev`, `maildev`) generally have no TLS, so development setups will want that flag.
 
-SMTP configuration is **mandatory**: the server exits at startup with a fatal error when no relay is configured, neither `SMTP_HOST` nor a mail server saved in Settings. Registration, sign-in codes, and all email-driven flows require a working SMTP transport. For local development, point `SMTP_HOST` at a local capture server (e.g. `mailpit`, `smtp4dev`, or `maildev`) — you do not need a real outbound MTA, just something that accepts on the configured host/port. Example:
+Registration, sign-in codes, and all email-driven flows require a working SMTP transport, but the server **starts without one** (see **Running without a mail server** below). For local development, point `SMTP_HOST` at a local capture server (e.g. `mailpit`, `smtp4dev`, or `maildev`) — you do not need a real outbound MTA, just something that accepts on the configured host/port. Example:
 
 ```bash
 SMTP_HOST=smtp.example.com \
@@ -288,6 +288,15 @@ A superadmin can save the mail server in **Settings → Email (SMTP)**: host, po
 - **The password is stored encrypted** (AES-256-GCM) under a key in `DATA_DIR/.smtp-key` (mode 0600), and never shown or logged. Leaving the password box empty keeps the password in force only for the same host, username, port and security mode, so a saved password is never sent to another server. The first save with the box empty copies the environment's `SMTP_PASS` into the app (encrypted), after which the variable, or the Podman secret it comes from, can be removed.
 - **The key is not in backups** (a backup holding both the key and the database would hold the password). After a restore, or a move to another server, the saved password cannot be read: mail goes through the environment's relay meanwhile if `SMTP_HOST` is set, the Settings card says so, and a superadmin enters the password again and saves.
 - With a mail server saved, the server starts even with no `SMTP_HOST`; keep `SMTP_HOST` set anyway, as the fallback for a restore.
+
+#### Running without a mail server
+
+With no `SMTP_HOST` and no mail server saved in Settings, the server starts with **email off** (it logs `email is OFF` at start-up) and `/readyz` still answers ready, so a strict health check does not restart it:
+
+- **Nothing is sent.** Every email is recorded on History or the Audit page as not sent (`error: mail_off`), and every request that reports delivery says it was not sent: an invitation is listed as undelivered with its link, **Send a test email** answers that email is off, and **Email sign-in code**, **Resend** (certificates) and **Send now** (team reports) refuse with that reason, sending nothing.
+- **The automatic mail waits:** certificates (their automatic issue included), team reports and start reminders are held, as in maintenance mode, and go out on the first pass after a mail server is saved (a start reminder whose start has passed is settled unsent). People can still collect a certificate with **Get my certificate**.
+- **Sign-in:** the built-in superadmin signs in with its username and the password in `DATA_DIR/.superadmin-password`, and admins who use a password sign in as usual. Anyone asking for an emailed code is told, on the sign-in card, that the site cannot send email yet, the same answer for every address; no code is made. At a desk, **Show sign-in code** still works for a participant who has never signed in.
+- **A banner** on the admin panel tells superadmins and admins that email is off, with a **Set up email** button that opens **Settings → Email (SMTP)**, which says the same. Saving a mail server there turns email on at once, with no restart, and the banner goes.
 
 #### SMTP authentication: SPF, DKIM, DMARC, and unsubscribe (production)
 
@@ -524,7 +533,7 @@ What it sets up (`<app>` is `APP`, default `ftc`):
 | App logs | `sudo tail -f /srv/<app>/data/logs/app-$(date -u +%F).jsonl` (production does not mirror them to the journal, which shows start-up failures and boot warnings: `journalctl -u <app>`) |
 | Status | `systemctl status <app>` |
 | Change one setting | edit `/etc/<app>/<app>.env` (as root), then `sudo systemctl restart <app>`; or re-run the installer with `RECONFIGURE=1` |
-| Mail settings | **Settings → Email (SMTP)** in the app replaces the relay the installer configured; an `EMAIL_FROM` on an IP address or `*.amazonaws.com` is undeliverable, and the installer warns about it |
+| Mail settings | The installer's SMTP host is optional: left empty, the app starts with email off (see **Running without a mail server**). **Settings → Email (SMTP)** in the app sets a relay, or replaces the one the installer configured; an `EMAIL_FROM` on an IP address or `*.amazonaws.com` is undeliverable, and the installer warns about it |
 | Update status | `systemctl status podman-auto-update` (last run), `sudo podman auto-update --dry-run` (anything pending) |
 | Update now | `sudo podman auto-update` |
 
@@ -581,11 +590,11 @@ sudo docker builder prune -f                  # optional: reclaims the old image
 
 **A failed build stops nothing.** A build without the cache re-runs the build stage too (the toolchain and `npm ci`, about half a minute) and needs Docker Hub, Alpine's package mirror and the npm registry reachable. An outage of any of them fails the `build` line while the old container keeps serving; run the recipe again once it ends. Building first costs a short restart gap at `up` (the old container's shutdown, normally well under a second and at most Compose's 10-second stop timeout, then the new one's boot) and disk for two images at once.
 
-**The build also fails closed.** If a dependency update changes which binary a native module loads, or a package ships a native binary or a C source the prune has no rule for, the build stops and names the package rather than ship an image that cannot start or still carries build residue. That refusal is the point, and with the build first it leaves the old version serving. The redeploy does not, by itself, boot the new image before the swap, so when `package-lock.json`, the `Dockerfile` or `scripts/prune-runtime-deps.cjs` changes, build the image and boot a check container from it — scratch `DATA_DIR`/`UPLOADS_DIR` volumes and `BASE_URL`/`SMTP_HOST` set, waiting for `/readyz` (the release-image workflow's boot step is the recipe) — before swapping. No CI job builds the image.
+**The build also fails closed.** If a dependency update changes which binary a native module loads, or a package ships a native binary or a C source the prune has no rule for, the build stops and names the package rather than ship an image that cannot start or still carries build residue. That refusal is the point, and with the build first it leaves the old version serving. The redeploy does not, by itself, boot the new image before the swap, so when `package-lock.json`, the `Dockerfile` or `scripts/prune-runtime-deps.cjs` changes, build the image and boot a check container from it — scratch `DATA_DIR`/`UPLOADS_DIR` volumes and `BASE_URL` set (`SMTP_HOST` is optional: without it the check container starts with email off), waiting for `/readyz` (the release-image workflow's boot step is the recipe) — before swapping. No CI job builds the image.
 
 **When the build stops at `apk add`.** `node:<major>-alpine` follows the newest Alpine branch, and the build stage pins its toolchain (python3, make and g++) to one branch's versions with `~=`, which keeps a scanner's "unpinned package" finding closed. When the base moves to a branch with a new python3, make or g++, the build fails at that line (`unable to select packages: … breaks: world[python3~3.14]`) and the old container keeps serving. Read the new versions with `sudo docker run --rm node:<major>-alpine sh -c 'cat /etc/alpine-release; apk update -q && apk policy python3 make g++'`, set the `~=` versions on the Dockerfile's `apk add` line (and in its comment) to the new major.minor, and redeploy. Do not drop the pin.
 
-Create a `.env` file. The minimum the server actually requires to start is `BASE_URL` AND `SMTP_HOST` (the process exits at startup without `SMTP_HOST`). For a real deployment behind a reverse proxy, add `TRUST_PROXY=1` so rate-limit and audit-log IPs aren't all the proxy's address. SMTP credentials and `EMAIL_FROM` are technically optional (an unauthenticated SMTP capture server will accept the connection without them) but a real outbound transport will need them — and `EMAIL_FROM` should name an address on a domain you control, since it is the identity SPF is checked against and the address bounces return to:
+Create a `.env` file. The minimum the server actually requires to start is `BASE_URL` (without `SMTP_HOST`, and with no mail server saved in Settings, it starts with email off: see **Running without a mail server**). For a real deployment behind a reverse proxy, add `TRUST_PROXY=1` so rate-limit and audit-log IPs aren't all the proxy's address. SMTP credentials and `EMAIL_FROM` are technically optional (an unauthenticated SMTP capture server will accept the connection without them) but a real outbound transport will need them — and `EMAIL_FROM` should name an address on a domain you control, since it is the identity SPF is checked against and the address bounces return to:
 
 ```env
 BASE_URL=https://hack.example.com
@@ -629,7 +638,7 @@ Using `/healthz` (or the SPA shell) for the load balancer is the failure this ta
 
 ### Manual Deployment
 
-The app **does not auto-load `.env`** — every variable below has to be on the process environment when `node server.js` starts, or the process will exit (`BASE_URL`, `SMTP_HOST`, `DATA_DIR` and `UPLOADS_DIR` are all required at startup; the container image sets `DATA_DIR` and `UPLOADS_DIR` itself) or run with insecure defaults (`TRUST_PROXY=false` behind a proxy = spoofable rate limits + audit IPs). The `docker-compose.yml` shipped in this repo loads them through `env_file:`; for a manual deploy the equivalent is exporting them explicitly:
+The app **does not auto-load `.env`** — every variable below has to be on the process environment when `node server.js` starts, or the process will exit (`BASE_URL`, `DATA_DIR` and `UPLOADS_DIR` are required at startup; the container image sets `DATA_DIR` and `UPLOADS_DIR` itself; without `SMTP_HOST` it starts with email off) or run with insecure defaults (`TRUST_PROXY=false` behind a proxy = spoofable rate limits + audit IPs). The `docker-compose.yml` shipped in this repo loads them through `env_file:`; for a manual deploy the equivalent is exporting them explicitly:
 
 ```bash
 npm ci --omit=dev
@@ -828,7 +837,7 @@ Clients see a "Server restarted" dialog — the session secret is regenerated, s
 
 ### SMTP Outage Handling
 
-A mail server is required at startup (the process exits if neither `SMTP_HOST` nor a mail server saved in Settings names one), but once the server is up, SMTP failures are handled gracefully:
+With no mail server at all the server starts with email off (see **Running without a mail server**); once a relay is set, SMTP failures are handled gracefully:
 
 - Sign-in-code / verification / approval / invitation / reminder emails go through `nodemailer` with delivery-failure logged at `error` level.
 - Failed email deliveries never roll back the underlying state change (account created, code minted, reminder scheduled). Where a single message was attempted the response carries an `emailDelivered` boolean; the bulk assign / approve / invite paths report `emailsSent` / `emailFailures` / `undeliveredInvites`, plus `emailsDeferred` when the fan-out was still sending as the response went out.

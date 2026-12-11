@@ -24,7 +24,7 @@ import { overlayDismiss, showModal } from "../ui/modal.js";
 import { showToast } from "../ui/toast.js";
 import { esc, fmtDt } from "../ui/format.js";
 import { ICO } from "../ui/icons.js";
-import { adminCan } from "../ui/nav.js"; // RBAC — the one permission predicate (read inside functions only)
+import { adminCan, settingsCardOffered } from "../ui/nav.js"; // RBAC — the one permission predicate (read inside functions only)
 
 // 20 s. The block lasts 15 minutes, so this is fast enough that an admin who is
 // already looking at the panel learns about it while it still matters, and slow
@@ -82,15 +82,31 @@ export function stopAdminAlertPoll(){
 // `null` means the probe has not run yet and must NOT read as a failure; only an
 // explicit `false` shows anything. The element is mounted statically in
 // index.html so no pane loader can destroy it.
-export function _renderSmtpBanner(healthy){
+//
+// MAIL OFF (owner decision, 10 Dec 2026): `configured === false` (the alerts
+// read's `mail_configured`) means no mail server is set at all, so nothing is
+// sent. That banner says so and, for a role that may open the mail server card
+// (settingsCardOffered, the card's own gate), carries the button that opens
+// Settings → Email (SMTP); it goes on the first tick after a relay is saved
+// (and at once after a save on this tab: smtpSave calls refreshAdminBanners).
+export function _renderSmtpBanner(healthy,configured){
   const el=document.getElementById('smtp-banner');
   if(!el)return;
-  if(healthy!==false){el.hidden=true;setSafeHtml(el,'');return;}
+  const kind=configured===false?'off':healthy===false?'failing':'';
+  if(!kind){el.hidden=true;setSafeHtml(el,'');el.classList.remove('mail-off-banner');delete el.dataset.kind;return;}
   // v8.12.7 (review) — already saying it: leave it alone. The element is
   // role="status", and this runs on every 20 s tick, so rewriting identical
   // text made a screen reader announce the same outage three times a minute.
-  // The copy is constant, so "shown and non-empty" is "shown with this text".
-  if(!el.hidden&&el.childNodes.length)return;
+  // Each kind's copy is constant, so "shown with this kind" is "shown with this text".
+  if(!el.hidden&&el.dataset.kind===kind)return;
+  el.dataset.kind=kind;
+  el.classList.toggle('mail-off-banner',kind==='off');
+  if(kind==='off'){
+    const canOpen=settingsCardOffered('smtp-settings-card');
+    setSafeHtml(el,`${ICO.alertTriangle}<div class="smtp-banner-text"><strong>Email is off: no mail server is set.</strong> Nothing is being sent, so sign-in codes, invitations, certificates and reports do not reach anyone. ${canOpen?'Set one in Settings → Email (SMTP).':'Ask a superadmin to set one in Settings → Email (SMTP).'}</div>${canOpen?'<button type="button" class="btn sm secondary" data-action="open-email-settings">Set up email</button>':''}`);
+    el.hidden=false;
+    return;
+  }
   setSafeHtml(el,`${ICO.alertTriangle}<div><strong>Email delivery is failing.</strong> The last check of the mail server did not succeed, so verification, invitation and sign-in messages may not be arriving. Participants who are waiting for an email will need another way in — check the mail server settings, or, for someone signing in for the first time, use <em>Show sign-in code</em> on their row.</div>`);
   el.hidden=false;
 }
@@ -137,7 +153,7 @@ export async function refreshAdminBanners(){
     d=await r.json();
   }catch(_){return;}
   if(!d||typeof d!=='object')return;
-  _renderSmtpBanner(d.smtp_healthy);
+  _renderSmtpBanner(d.smtp_healthy,d.mail_configured);
   _renderCxoneWithdrawalBanner(d.cxone_withdrawals_attention);
 }
 
@@ -157,7 +173,7 @@ export async function _adminAlertTick(){
   // RBAC — nor for a role that may not read alerts (`ops.alerts`: the event
   // admin, a custom role without it): its refusal would count towards the
   // address's scanner block on every page load.
-  if(!S.isAdmin||!S.isAdminView||S.impersonation||!adminCan('ops.alerts')){_closeAdminAlert();_renderCxoneWithdrawalBanner(0);return;}
+  if(!S.isAdmin||!S.isAdminView||S.impersonation||!adminCan('ops.alerts')){_closeAdminAlert();_renderCxoneWithdrawalBanner(0);_renderSmtpBanner(null,null);return;}
   const open=_alertMon.openId;
   // Don't shove a NEW alert in front of a dialog the admin is already working
   // in — nothing is lost by waiting, because the alert stays open server-side
@@ -177,7 +193,7 @@ export async function _adminAlertTick(){
     if(!r.ok)return;                     // transient (5xx / maintenance); retry next tick
     d=await r.json();
   }catch(_){return;}                     // network blip; retry next tick
-  _renderSmtpBanner(d.smtp_healthy);
+  _renderSmtpBanner(d.smtp_healthy,d.mail_configured);
   _renderCxoneWithdrawalBanner(d.cxone_withdrawals_attention);
   const list=Array.isArray(d.alerts)?d.alerts:[];
   if(open){

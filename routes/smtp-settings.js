@@ -70,6 +70,9 @@ function _view(req) {
       host: saved.host, port: saved.port, security: saved.security, ...user(saved.username),
       sender: saved.sender, password_set: !!saved.password_enc, saved_at: saved.saved_at,
     } : null,
+    // Mail off: no relay in force (none saved, none in the environment), so
+    // nothing is being sent (owner decision, 10 Dec 2026).
+    mail_configured: !!cfg,
     password_unreadable: !!(cfg && cfg.password_unreadable),
     environment_relay: !!(cfg && cfg.environment_relay),
     plaintext_allowed: email.smtpPlaintextAllowed(),
