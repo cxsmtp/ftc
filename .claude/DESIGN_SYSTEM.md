@@ -28,10 +28,10 @@ Single source of truth for UI tokens and primitives. The `frontend-design` skill
 | Attribute | Values | Stored in (per browser) |
 |---|---|---|
 | `data-look` | `ambient` (the house default), `signature` | `localStorage["hck-look"]`; a stored look that is not offered reads as no choice |
-| `data-theme` | `light` / `dark`, always resolved. The preference `system` follows the device, and nothing stored is `system` (the house mode) | `localStorage["hck-theme"]` = `system`/`light`/`dark` |
+| `data-theme` | `light` / `dark`, always resolved. The preference `system` follows the device; nothing stored is `light` (the house mode, the owner's standing order of 11 Dec 2026) | `localStorage["hck-theme"]` = `system`/`light`/`dark` |
 | `data-ambient` | `violet`, `cyan` (Glacier), `amber`, `rose`, `emerald`, `ice` — only Ambient shows it; absent = Ice | `localStorage["hck-ambient"]` |
 
-Any element can carry the attributes (the look picker's mini previews nest that way). **An element marked `[data-stage]` takes the page's look but always renders its night mode** (the full-screen join QR). `:root` with no look falls back to Signature's tokens (a page theme-boot never ran on); theme-boot itself defaults to Ambient following the device (`HOUSE_LOOK` / `HOUSE_MODE`). The precedence (event lock, platform lock, own choice, event look, platform look, house) is in CLAUDE.md § Appearance.
+Any element can carry the attributes (the look picker's mini previews nest that way). **An element marked `[data-stage]` takes the page's look but always renders its night mode** (the full-screen join QR). `:root` with no look falls back to Signature's tokens (a page theme-boot never ran on); theme-boot itself defaults to Ambient by day (`HOUSE_LOOK` / `HOUSE_MODE`). The precedence (event lock, platform lock, own choice, event look, platform look, house) is in CLAUDE.md § Appearance.
 
 Because every look × mode is a selector on any element, **a per-look rule for a nested preview must key on the preview itself** (`.lp-mini[data-look="x"] …`), never on an ancestor (`[data-look="x"] …` also matches the page's own look), and **a per-look night rule never keys on a bare `:root[data-theme="dark"]`** (it out-ranks every look).
 

@@ -153,7 +153,7 @@ function _orgSection() {
   const cur = _orgDefaultLook();
   return `<section class="ap-section ap-org" aria-labelledby="ap-org-title">
     ${_head("ap-org-title", "Organisation default", "appearance.org", "Organisation default")}
-    <p class="ap-note">Every browser that has not picked a look gets this one, outside events that set their own. With none set, the house default applies: Ambient, following each device's light or dark setting.</p>
+    <p class="ap-note">Every browser that has not picked a look gets this one, outside events that set their own. With none set, the house default applies: Ambient, in light mode.</p>
     <div class="ap-org-row"><label for="ap-org-look" class="ap-label">Default look</label>
       <select id="ap-org-look">${_orgOptions(cur)}</select>
       <button type="button" class="btn" data-action="appearance-org-save">Save default</button></div>

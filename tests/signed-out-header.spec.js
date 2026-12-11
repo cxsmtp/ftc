@@ -51,7 +51,7 @@ async function modeThroughLockedPicker(page, note) {
   const dlg = page.locator("#look-picker-overlay [role=dialog]");
   await expect(dlg.locator(".ap-lock-note"), "the look is said, not offered").toHaveText(note);
   await expect(dlg.locator(".lp-card"), "no look the visitor cannot apply").toHaveCount(0);
-  await expect(dlg.locator('[data-action="look-picker-mode"][data-mode="system"]'), "the mode's own choice is focused").toBeFocused();
+  await expect(dlg.locator('[data-action="look-picker-mode"][data-mode="light"]'), "the mode in force (the house mode, light) is focused").toBeFocused();
   await dlg.locator('[data-action="look-picker-mode"][data-mode="dark"]').click();
   await expect(page.locator("html"), "the mode applies").toHaveAttribute("data-theme", "dark");
   expect(await page.evaluate(() => localStorage.getItem("hck-theme")), "…and is kept").toBe("dark");

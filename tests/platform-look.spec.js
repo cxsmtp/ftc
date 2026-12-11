@@ -103,11 +103,12 @@ test.describe("the platform look", () => {
   test("the FIRST paint of a fresh, signed-out browser has it — before the app runs", async ({ browser }) => {
     const { api, csrf } = await apiLogin("superadmin");
     try {
-      // The house mode follows the device (operator ruling, 13 Nov 2026).
+      // The house mode is light whatever the device says (owner's standing
+      // order, 11 Dec 2026: never a dark or device-following default).
       const dark = { colorScheme: "dark" };
       const before = await firstPaint(browser, null, dark);
       expect(before.look, "CONTROL: with no platform look the house look (Ambient) paints").toBe("ambient");
-      expect(before.theme, "in the house mode, the device's: dark on a dark device").toBe("dark");
+      expect(before.theme, "the house mode is light, even on a dark device").toBe("light");
       const beforeLight = await firstPaint(browser, null, { colorScheme: "light" });
       expect(beforeLight.theme, "CONTROL: and light on a light device").toBe("light");
       expect(before.ambient, "lit by Ambient's own colour").toBe("ice");

@@ -86,7 +86,7 @@ actions. On a phone it fills the screen.
 ### Looks and the Appearance page
 
 {{platformName}} comes in two **looks**, both flat: **Ambient** (the house
-default, following each device's light or dark setting) and **Signature**
+default, in light mode) and **Signature**
 (Checkmarx violet, ivory by day), each in day and night. A look changes colours
 and corner shapes, never what anything does. The **Appearance page** (account
 menu → **Appearance**) shows each look with a live day and night preview, the

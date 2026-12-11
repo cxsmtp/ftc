@@ -153,7 +153,7 @@ function stateOf(locator) {
 
 /**
  * Follow the OS into `theme` and assert it did. Nothing stored is the house
- * mode, which follows the OS too (HOUSE_MODE "system"); the helper stores "system"
+ * mode, light (HOUSE_MODE "light"); the helper stores "system"
  * first so the page follows the OS live whatever that default becomes.
  */
 async function toTheme(page, theme) {
