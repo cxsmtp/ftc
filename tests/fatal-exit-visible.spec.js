@@ -1,6 +1,6 @@
 // A process that stops on a failure says why, in production too.
 //
-// A FATAL at boot (no SMTP_HOST, an https BASE_URL with trust proxy off, a
+// A FATAL at boot (an https BASE_URL with trust proxy off, a
 // failed guarded migration) logs and calls process.exit(1) in the same tick.
 // lib/log.js writes its files asynchronously and opens them asynchronously, so
 // that line was still waiting when the process ended and was lost; and in
@@ -24,24 +24,28 @@ const path = require("path");
 const ROOT = path.join(__dirname, "..");
 const LOG_MODULE = path.join(ROOT, "lib", "log.js");
 const EMAIL_MODULE = path.join(ROOT, "lib", "email.js");
+const SERVER = path.join(ROOT, "server.js");
 const MARKER = `fatal-exit-probe-${Date.now().toString(36)}`;
 
 /** Run `script` in a child with a production environment built from scratch. */
 function runChild(script, args, extraEnv = {}) {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "fatal-exit-"));
   try {
+    const env = {
+      PATH: process.env.PATH,
+      HOME: process.env.HOME || dataDir,
+      NODE_ENV: "production",
+      NODE_OPTIONS: "",
+      BASE_URL: "http://localhost:9",
+      DATA_DIR: dataDir,
+      UPLOADS_DIR: path.join(dataDir, "uploads"),
+      ...extraEnv,
+    };
+    // An `undefined` override removes the variable (spawn would pass the text "undefined").
+    for (const k of Object.keys(env)) if (env[k] === undefined) delete env[k];
     const r = spawnSync(process.execPath, ["-e", script, ...args], {
       cwd: ROOT,
-      env: {
-        PATH: process.env.PATH,
-        HOME: process.env.HOME || dataDir,
-        NODE_ENV: "production",
-        NODE_OPTIONS: "",
-        BASE_URL: "http://localhost:9",
-        DATA_DIR: dataDir,
-        UPLOADS_DIR: path.join(dataDir, "uploads"),
-        ...extraEnv,
-      },
+      env,
       encoding: "utf8",
       timeout: 30_000,
     });
@@ -58,15 +62,28 @@ function runChild(script, args, extraEnv = {}) {
 
 const ctx = (r) => `status=${r.status} signal=${r.signal}\nSTDOUT:\n${r.stdout}\nSTDERR:\n${r.stderr}\nAPP LOG:\n${r.appLog}`;
 
-test("a FATAL at boot reaches stderr and the app log in production (no SMTP_HOST)", () => {
-  // The real FATAL site: lib/email.js refuses to load with no relay (no SMTP_HOST
-  // and none saved in Settings → Email (SMTP), whose sentence names both: owner
-  // decision, 27 Nov 2026).
-  const r = runChild("require(process.argv[1]);", [EMAIL_MODULE]);
-  expect(r.status, `the module must refuse to load: ${ctx(r)}`).toBe(1);
+test("a FATAL at boot reaches stderr and the app log in production (https BASE_URL, trust proxy off)", () => {
+  // A real FATAL site, reached once the logger is up: server.js refuses an
+  // https BASE_URL with trust proxy off before it listens. (No SMTP_HOST was the
+  // site this arm used until a mail-less start became the contract: owner
+  // decision, 10 Dec 2026, held by the next test.)
+  const r = runChild("require(process.argv[1]);", [SERVER], { BASE_URL: "https://arena.example.test", SMTP_HOST: "127.0.0.1", PORT: "9" });
+  expect(r.status, `the server must refuse to start: ${ctx(r)}`).toBe(1);
   expect(r.logDirExists, `anti-vacuity: the logger opened its directory: ${ctx(r)}`).toBe(true);
-  expect(r.stderr, `stderr says why the process stopped: ${ctx(r)}`).toMatch(/FATAL: no mail relay is configured\. Set SMTP_HOST/);
-  expect(r.appLog, `the app log has the line too: ${ctx(r)}`).toMatch(/FATAL: no mail relay is configured\. Set SMTP_HOST/);
+  expect(r.stderr, `stderr says why the process stopped: ${ctx(r)}`).toMatch(/FATAL: BASE_URL is https:\/\/ but TRUST_PROXY is off/);
+  expect(r.appLog, `the app log has the line too: ${ctx(r)}`).toMatch(/FATAL: BASE_URL is https:\/\/ but TRUST_PROXY is off/);
+});
+
+test("no mail relay is NOT fatal: lib/email.js loads with mail off and says so (owner decision, 10 Dec 2026)", () => {
+  // No SMTP_HOST and none saved in Settings → Email (SMTP): the module loads,
+  // reports mail off, and a send records not-sent instead of stopping the process.
+  const r = runChild(
+    "const e = require(process.argv[1]); console.log('mail_configured=' + e.mailConfigured()); setTimeout(() => process.exit(0), 300);",
+    [EMAIL_MODULE]);
+  expect(r.status, `the module loads: ${ctx(r)}`).toBe(0);
+  expect(r.stdout + r.stderr + r.appLog, `it does not stop FATAL: ${ctx(r)}`).not.toMatch(/FATAL/);
+  expect(r.appLog, `the app log says mail is off: ${ctx(r)}`).toMatch(/email is OFF and nothing will be sent/);
+  expect(r.appLog + r.stdout, `and the predicate answers false: ${ctx(r)}`).toMatch(/mail_configured=false/);
 });
 
 test("a crash after the log file opened replays its error to stderr on a non-zero exit", () => {

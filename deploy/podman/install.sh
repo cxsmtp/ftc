@@ -10,6 +10,8 @@
 # Every question can be answered in advance through the environment, e.g.
 #   sudo PROXY=caddy DOMAIN=arena.example.com SMTP_HOST=smtp.example GHCR_USER=me GHCR_TOKEN=... bash install.sh
 #   sudo PROXY=none BASE_URL=https://arena.example.com SMTP_HOST=smtp.example bash install.sh
+#   (SMTP_HOST is optional: without it the app starts with email off until a
+#   superadmin sets a mail server in Settings → Email (SMTP))
 #
 # Sign-in needs HTTPS: the image runs with NODE_ENV=production, so the session
 # cookie is Secure and a browser never sends it back over plain http://.
@@ -118,14 +120,19 @@ if [ ! -s "$ETC/$APP.env" ] || [ "${RECONFIGURE:-0}" = 1 ]; then
       ;;
     *) die "BASE_URL must start with https:// (got: ${BASE_URL:-nothing})" ;;
   esac
-  echo "The app needs a mail relay to start; Settings → Email (SMTP) can replace these settings later."
-  ask SMTP_HOST  "SMTP host"
-  ask SMTP_PORT  "SMTP port" 587
-  ask SMTP_USER  "SMTP user (empty for none)"
-  ask EMAIL_FROM "Sender address" "no-reply@$(printf '%s' "$BASE_URL" | sed -E 's#^[a-z]+://##; s#[:/].*##')"
-  [ -n "$SMTP_HOST" ] || die "SMTP_HOST is required"
+  echo "The mail relay is optional: without one the app starts with email off (nothing is sent) until a"
+  echo "superadmin sets one in Settings → Email (SMTP), which can also replace these settings later."
+  ask SMTP_HOST  "SMTP host (empty for none: email off)"
+  if [ -n "$SMTP_HOST" ]; then
+    ask SMTP_PORT  "SMTP port" 587
+    ask SMTP_USER  "SMTP user (empty for none)"
+    ask EMAIL_FROM "Sender address" "no-reply@$(printf '%s' "$BASE_URL" | sed -E 's#^[a-z]+://##; s#[:/].*##')"
+  else
+    echo "install: no SMTP host: the app starts with email OFF. Set a mail server in Settings → Email (SMTP)." >&2
+    SMTP_USER=""; EMAIL_FROM=""
+  fi
   FROM_DOMAIN="${EMAIL_FROM##*@}"
-  if is_ipv4 "$FROM_DOMAIN" || printf '%s' "$FROM_DOMAIN" | grep -Eqi '(^|\.)amazonaws\.com$'; then
+  if [ -n "$EMAIL_FROM" ] && { is_ipv4 "$FROM_DOMAIN" || printf '%s' "$FROM_DOMAIN" | grep -Eqi '(^|\.)amazonaws\.com$'; }; then
     echo "warning: the sender address $EMAIL_FROM is on $FROM_DOMAIN, which cannot have SPF or DKIM for your relay:" >&2
     echo "         receiving servers will reject or junk its mail. Use an address on a domain your relay sends for" >&2
     echo "         (re-run with RECONFIGURE=1 EMAIL_FROM=..., or change it in Settings → Email (SMTP))." >&2
@@ -133,10 +140,12 @@ if [ ! -s "$ETC/$APP.env" ] || [ "${RECONFIGURE:-0}" = 1 ]; then
   umask 077
   {
     echo "BASE_URL=$BASE_URL"
-    echo "SMTP_HOST=$SMTP_HOST"
-    echo "SMTP_PORT=$SMTP_PORT"
-    if [ -n "$SMTP_USER" ]; then echo "SMTP_USER=$SMTP_USER"; fi
-    echo "EMAIL_FROM=$EMAIL_FROM"
+    if [ -n "$SMTP_HOST" ]; then
+      echo "SMTP_HOST=$SMTP_HOST"
+      echo "SMTP_PORT=$SMTP_PORT"
+      if [ -n "$SMTP_USER" ]; then echo "SMTP_USER=$SMTP_USER"; fi
+      echo "EMAIL_FROM=$EMAIL_FROM"
+    fi
     if [ "$TRUST_PROXY" != 0 ]; then echo "TRUST_PROXY=$TRUST_PROXY"; fi
     # The superadmin password is read from DATA_DIR/.superadmin-password, never printed to the journal.
     echo "SUPERADMIN_PASSWORD_QUIET=1"

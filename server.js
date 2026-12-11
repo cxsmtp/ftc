@@ -421,7 +421,7 @@ const { enqueueCertificateDispatch, enqueueCompletionCertificate, enqueueComplet
 const { startAccountReaper, sweepUnverifiedAccounts, sweepStaleVerifyCodes} = require("./lib/account-reaper"); // v7.6.0 — unverified-account reaper
 const { startEventRetentionReaper, sweepExpiredEvents } = require("./lib/event-retention"); // v7.7.17 — *_events 2-year retention purge
 const { reconcileGroupBoundCompetitions, detectMemberAddClashes, findGroupByName, reconcileDrainPending } = require("./lib/group-sync"); // v7.0.0: group→competition live-sync engine extracted (top of DAG)
-const { smtpHealthy, smtpSendsPending, closeTransport, getUserEmails, buildEmail, sendEmailLogged, sendUnlockEmail } = require("./lib/email"); // v7.0.0: email subsystem + composed senders extracted
+const { smtpHealthy, mailConfigured, smtpSendsPending, closeTransport, getUserEmails, buildEmail, sendEmailLogged, sendUnlockEmail } = require("./lib/email"); // v7.0.0: email subsystem + composed senders extracted
 const { getParticipantScore, invalidateLeaderboardCache, freezeGroupLeaderboardSnapshots, _leaderboardCacheEntryCount } = require("./lib/leaderboard"); // v7.0.0: leaderboard aggregation + cache extracted
 const { _invalidateUserTagsCache, _userTagsCacheSize } = require("./lib/user-tags"); // v7.0.0: user-tag reads + cache extracted
 // v7.16.0 — per-competition trusted networks + operator alerting for IP bans.
@@ -739,7 +739,7 @@ if (process.env.NODE_ENV !== "test") {
 // reach them without a server→route edge.
 
 // The SMTP transporter, its health probe (_smtpHealthy / smtpHealthy()), and
-// the FATAL SMTP_HOST check now live in lib/email.js (required at the top of
+// the mail-off state (no relay at all: mailConfigured(), never FATAL) live in lib/email.js (required at the top of
 // this file). transporter + smtpHealthy are imported for the /api/admin/test-
 // email route and the /metrics SMTP gauge respectively.
 
@@ -4851,6 +4851,10 @@ let _reminderTickRunning = false;
 // is inert by default.
 async function runReminderTick(opts = {}) {
   if (_reminderTickRunning) return { ran: false, claimed: 0, delivered: 0, skipped: 0, started: 0 };
+  // MAIL OFF (no relay in force: lib/email.js `mailConfigured`) holds the pass
+  // too, before it claims anything: the rows wait, and those whose start passes
+  // meanwhile are settled unsent by the first pass after a relay is saved.
+  if (!mailConfigured()) return { ran: false, held: true, mail_off: true, claimed: 0, delivered: 0, skipped: 0, started: 0 };
   // HELD WHILE THE INSTANCE IS OUT OF SERVICE (operator ruling, 25 Nov 2026):
   // maintenance mode, or a database that failed its boot integrity or schema
   // check (the one gate, `_instanceInService`, never a copy), so no start
@@ -11055,7 +11059,7 @@ portCheck.once('listening', () => {
       console.log(`[perf-span] instrumentation loaded for /api/status, /api/admin/competitions/:id/events, /api/admin/participants, /api/admin/submissions, /api/admin/analytics/challenges, POST /api/tasks/:id/submit, SPA-shell GET /, /api/participant/pulse, /api/admin/competitions/:id/overview-pulse, /api/admin/competitions/:id/team-report (incl. ?peer=1), /api/admin/competitions/:id/team-report/preview (v${PLATFORM_VERSION})`);
       console.log(`  [perf-span] slow threshold = ${PERF_SPAN_SLOW_MS} ms (set PERF_SPAN_SLOW_MS env to lower for temporary diagnostic runs)`);
       console.log(`  NODE_ENV=${process.env.NODE_ENV || "(unset → dev)"} | DATA_DIR=${DATA_DIR} | TRUST_PROXY=${app.get("trust proxy") || "off"} | maintenance=${maintToken ? "ON" : "off"}`);
-      console.log(`  Asset versions loaded: ${assetCount} | HSTS=${_HSTS_ENABLED ? "on" : "off"} | SMTP=${process.env.SMTP_HOST}:${process.env.SMTP_PORT || 587}`);
+      console.log(`  Asset versions loaded: ${assetCount} | HSTS=${_HSTS_ENABLED ? "on" : "off"} | SMTP=${mailConfigured() ? "on" : "OFF (no mail server set)"}`);
       const comps = db.prepare("SELECT COUNT(*) as c FROM competitions").get().c;
       console.log(`  Competitions: ${comps}`);
       logSuperadminPassword();

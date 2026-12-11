@@ -4738,7 +4738,8 @@ beside them: press it for a one- or two-sentence explanation, or turn on
 
 An administrator's **Settings** tab holds the platform **certificate design**,
 the **mail server** email goes through (read-only: only a superadmin can change
-it), the **event history retention**, the open **blocked-address alerts**, the
+it; with none set, email is off and a banner on the panel says so until a
+superadmin sets one), the **event history retention**, the open **blocked-address alerts**, the
 **CxOne API audit** (every call the platform made to Checkmarx One, with its
 outcome), **About & health** (what is running and how the server is, without the
 details only a superadmin sees, and the newest release notes), the [staff

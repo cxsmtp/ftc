@@ -16,7 +16,7 @@ const { swallowed } = require("../lib/best-effort");
 const { getCompetition, competitionAdmission, listParticipantCompetitions } = require("../lib/competitions");
 const { BASE_URL } = require("../lib/config");
 const { enqueueCxOneProvision } = require("../lib/cxone");
-const { getUserEmails, sendLockoutEmail, sendLoginCodeEmail, sendEmailProofEmail, sendVerificationEmail, sendPasswordChangedEmail, verifyUnsubscribeToken } = require("../lib/email");
+const { getUserEmails, sendLockoutEmail, sendLoginCodeEmail, sendEmailProofEmail, sendVerificationEmail, sendPasswordChangedEmail, verifyUnsubscribeToken, mailConfigured } = require("../lib/email");
 const { emailIsTaken } = require("../lib/email-identity");
 const { reconcileGroupBoundCompetitions, detectMemberAddClashes } = require("../lib/group-sync");
 const { log } = require("../lib/log");
@@ -1263,13 +1263,21 @@ const _addressKey = (req) => normaliseEmail(typeof req.body?.email === "string" 
 app.post("/api/auth/code/request", rateLimit(15 * 60_000, 5, "login-code-req", { keyExtra: _addressKey, ipBackstopMax: _LOGIN_IP_BACKSTOP_PER_MIN * 15 }), csrfProtection, async (req, res) => {
   const email = normaliseEmail(typeof req.body?.email === "string" ? req.body.email : "");
   const joinToken = typeof req.body?.joinToken === "string" ? req.body.joinToken : "";
-  const ok = () => res.json({ ok: true });
+  // MAIL OFF (no relay in force): every answer carries `mail_off: true`, the
+  // same for every input (it is the platform's state, never the address's), so
+  // the card says no code can be sent rather than that one is on its way, and
+  // nothing is minted (no code or proof nobody can receive, no budget spent).
+  const _mailOff = !mailConfigured();
+  const ok = () => res.json(_mailOff ? { ok: true, mail_off: true } : { ok: true });
   const invitationId = typeof req.body?.invitationId === "string" ? req.body.invitationId : "";
   if (!email || !isValidEmailFormat(email)) { countCodeOutcome("request", "ineligible"); return ok(); }
-  const user = _accountByAddress(email);
   const comp = joinToken ? _resolveJoinableComp(joinToken) : null;
   const out = {};
-  countCodeOutcome("request", user ? _sendSignInCode(req, user, email, comp, null, out) : _sendEmailProof(req, email, comp, invitationId, out));
+  if (_mailOff) countCodeOutcome("request", "mail_off");
+  else {
+    const user = _accountByAddress(email);
+    countCodeOutcome("request", user ? _sendSignInCode(req, user, email, comp, null, out) : _sendEmailProof(req, email, comp, invitationId, out));
+  }
   // Written for EVERY outcome, so the session is saved (and the cookie re-sent)
   // the same way whatever happened: what it holds is never on the wire.
   _noteCodeRequest(req, email, comp, out.codeHash);

@@ -425,6 +425,23 @@ Email (SMTP), "Test with these values") sends through a relay that is NOT saved,
 on its own short-lived connection outside the pool, and records the orphaned
 `test_email_sent` (`via: unsaved_settings`) instead.
 
+**EMAIL OFF: NO MAIL SERVER AT ALL (owner decision, 10 Dec 2026).** With no
+`SMTP_HOST` and no mail server saved in Settings → Email (SMTP) the server starts
+anyway, and `lib/email.js` `mailConfigured()` answers false. `sendEmailLogged`
+then sends nothing and takes no relay slot, but runs the same recipient and
+opt-out checks and records the attempt as an ordinary `email_sent` with
+`success: false, error: "mail_off"`, returning `false` to its caller, so every
+door that reports delivery says it was not sent (an invitation lands in
+`undeliveredInvites`). The test email answers 502 `code: mail_off`; Email
+sign-in code answers `sent: false, reason: "mail_off"` and mints nothing; Resend
+(certificates) and Send now (team reports) refuse 409 `mail_off` before touching
+their ledgers. The anonymous code request answers `{ok:true, mail_off:true}` for
+every input and mints neither a code nor a proof. The automatic passes
+(certificates, team reports, start reminders) HOLD, spending no attempt, and run
+on their first pass after a relay is saved; the lockout-expiry pass does not hold
+(a lock still lapses; its unlock note is recorded not sent). A save turns mail on
+at once; nothing at runtime turns it off again.
+
 **EVERY SEND IS RECORDED, WITH OR WITHOUT A USER ROW (v8.7.6).** The record went
 to `user_events.email_sent` **only `if (userId)`** — and at the time exactly two
 call sites passed null (today the address proof and the event-team report do

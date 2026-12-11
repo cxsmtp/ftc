@@ -20,7 +20,8 @@
 //     unreadable, mail goes through the environment's relay meanwhile, the card
 //     says so, the password must be typed again;
 //   • the saved relay boots a server whose environment names none, which then
-//     refuses Remove; with neither, boot stops FATAL and says how to fix it;
+//     refuses Remove; with neither, the server starts with mail OFF (owner
+//     decision, 10 Dec 2026; the whole mail-off contract: tests/mail-off.spec.js);
 //   • the relay's health check is reported, with its time.
 const { test, expect, guardFixedPortSpec, _waitPortFree } = require("./isolated-test");
 const { PORT_BASE } = require("./helpers");
@@ -29,7 +30,7 @@ const { readySpawnedServer } = require("./spawned-server");
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
-const { spawn, spawnSync } = require("child_process");
+const { spawn } = require("child_process");
 
 const PORT = PORT_BASE + 174;
 const BASE = `http://127.0.0.1:${PORT}`;
@@ -293,7 +294,7 @@ test("the saved password is encrypted: it survives a restart, appears in no file
   }
 });
 
-test("a saved relay starts a server whose environment names none, and Remove is then refused; with neither, boot stops and says how to fix it", async () => {
+test("a saved relay starts a server whose environment names none, and Remove is then refused; with neither, the server starts with mail off", async () => {
   test.setTimeout(150_000);
   const appRelay = await startSmtpCapture({ auth: true });
   const envRelay = await startSmtpCapture({ auth: true });
@@ -301,14 +302,14 @@ test("a saved relay starts a server whose environment names none, and Remove is 
   const bare = tmpDataDir("bare");
   let srv = null;
   try {
-    // With neither: FATAL, naming SMTP_HOST and the Settings page.
-    const r = spawnSync(process.execPath, [path.resolve(__dirname, "..", "server.js")], {
-      env: { PATH: process.env.PATH, HOME: process.env.HOME, NODE_ENV: "test", PORT: String(PORT), DATA_DIR: bare,
-        UPLOADS_DIR: path.join(bare, "uploads"), BASE_URL: BASE, NODE_OPTIONS: "" },
-      encoding: "utf8", timeout: 60_000,
-    });
-    expect(r.status, "boot stops without any relay").toBe(1);
-    expect(`${r.stdout}${r.stderr}`).toMatch(/FATAL: no mail relay is configured\. Set SMTP_HOST[^]*Settings → Email \(SMTP\)/);
+    // With neither: the server starts with mail off (no longer FATAL).
+    srv = await boot(bare, { SMTP_HOST: undefined, EMAIL_FROM: undefined });
+    const off = await srv.c.get("/api/admin/smtp-settings");
+    expect(off.status, off.text).toBe(200);
+    expect(off.body.mail_configured, "no relay anywhere: mail is off").toBe(false);
+    expect(off.body.in_use).toBeNull();
+    await srv.stop();
+    srv = null;
 
     // Save a relay, then start without any SMTP_* in the environment.
     srv = await boot(dataDir, envFor(envRelay));

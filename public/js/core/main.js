@@ -865,6 +865,7 @@ function boot() {
   registerAction('unsub-remove',               (e, el) => removeUnsubscribedEmail(el.dataset.email));
   // v8.12.7 — Checkmarx One account removals (superadmin card + header banner).
   registerAction('cxone-withdrawals-review',   () => openCxoneWithdrawalsReview());
+  registerAction('open-email-settings',        () => _ns22.openEmailSettings());
   registerAction('cxone-withdrawals-reload',   () => loadCxoneWithdrawals());   // one caller, no poll
   registerAction('cxone-withdrawal-retry',     (e, el) => retryCxoneWithdrawal(el.dataset.id, false));
   registerAction('cxone-withdrawal-override',  (e, el) => retryCxoneWithdrawal(el.dataset.id, true));

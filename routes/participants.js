@@ -17,7 +17,7 @@ const { scheduledEnd, _invalidateCompetitionCache, competitionStatus, competitio
 const { BASE_URL, BULK_ADMIN_MAX, PERF_SPAN_SLOW_MS } = require("../lib/config");
 const { enqueueCxOneProvision, requeueDeferredCxOneProvision } = require("../lib/cxone");
 const { emailIsTaken } = require("../lib/email-identity");
-const { buildEmail, getUserEmails, sendEmailLogged, sendUnlockEmail, sendLoginCodeEmail } = require("../lib/email");
+const { buildEmail, getUserEmails, sendEmailLogged, sendUnlockEmail, sendLoginCodeEmail, mailConfigured } = require("../lib/email");
 const { reconcileCompetitionMembership, reconcileUserGroupCompetitions, detectBoundGroupClashes } = require("../lib/group-sync");
 const { invalidateLeaderboardCache, invalidateGroupLeaderboardSnapshot } = require("../lib/leaderboard");
 const { log, sanitiseForLog } = require("../lib/log");
@@ -3230,6 +3230,11 @@ app.post("/api/admin/participants/:id/login-code/email", requireAdmin, destructi
   const _deskAlt = _codeBlockedReason(user) === null
     ? "Use Show sign-in code at the desk, or try again in a few minutes."
     : "Try again in a few minutes.";
+  // Mail off (no relay in force): nothing is minted, as nothing could carry it.
+  if (!mailConfigured()) {
+    return res.json({ ok: true, sent: false, reason: "mail_off",
+      message: `Email is off on this server (no mail server is set), so no code was sent. ${_deskAlt}` });
+  }
   const issued = issueCode(user, CODE_VIA_EMAIL, null, { mintedTo: user.email });
   if (!issued) {
     return res.json({ ok: true, sent: false, reason: "send_cap_reached",

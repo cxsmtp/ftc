@@ -470,7 +470,10 @@ Blocked under impersonation for every tier (`_IMPERSONATION_BLOCKED`, below).
 unknown address, ineligible, throttled, recently sent, sent — because a non-429 4xx feeds
 scanner reputation (which blocks a venue NAT) and any distinguishable answer is an
 existence oracle. Metrics (`hack_arena_login_code_*`) are the only monitoring. The client
-branches only on a response that never reached the handler (429, a stale token). The
+branches only on a response that never reached the handler (429, a stale token), and on
+`mail_off`: while email is off (no mail server set; owner decision, 10 Dec 2026) every
+answer is `{ok:true, mail_off:true}`, the same for every input, nothing is minted, and the
+card says no code was sent instead of opening the code step. The
 address is resolved by PRIMARY only: an address held only as somebody's secondary is
 reserved, so it gets neither a code nor a proof (path A). Limits: five requests per
 (IP, address) per 15 minutes, with a per-IP backstop across addresses of

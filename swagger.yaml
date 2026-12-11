@@ -2116,6 +2116,11 @@ paths:
         answer and its cookie are the same whatever happened. A refusal for a known account is recorded as
         `login_code_refused` (`account_inactive`, `recently_sent`, `send_cap_reached`,
         `origin_cap_reached`, `not_eligible`) on its History.
+
+        **Email off** (no mail server set, none in the environment nor saved in Settings →
+        Email (SMTP)): every answer is `{ok:true, mail_off:true}`, the same for every input,
+        as it is the platform's state and never the address's; nothing is minted (no code,
+        no proof) and nothing is sent. The sign-in card then says no code was sent.
       requestBody:
         required: true
         content:
@@ -2134,10 +2139,10 @@ paths:
         "400": { $ref: '#/components/responses/BadRequest' }
         "403": { $ref: '#/components/responses/CsrfRefused' }
         "200":
-          description: Always. `{ok:true}` regardless of outcome.
+          description: Always. `{ok:true}` regardless of outcome (`{ok:true, mail_off:true}` for every input while email is off).
           content:
             application/json:
-              schema: { type: object, additionalProperties: true, properties: { ok: { type: boolean } } }
+              schema: { type: object, additionalProperties: true, properties: { ok: { type: boolean }, mail_off: { type: boolean, enum: [true], description: "Present, and true, only while email is off (no mail server set): no code was sent to anyone." } } }
         "413": { description: "Body over the 16 KB credential cap." }
         "415": { $ref: '#/components/responses/UnsupportedMediaType' }
         "429": { description: "Rate limited — 5 per 15 minutes per (IP, address), with a per-IP backstop of 9000 per 15 minutes (`RATE_LIMIT_LOGIN_IP_BACKSTOP_PER_MIN` × 15). Address proofs are also capped per IP, silently (see the description). An event's trusted networks and `RATE_LIMIT_ALLOWLIST_IPS` bypass the limiter." }
@@ -9948,10 +9953,10 @@ paths:
         "403": { description: Superadmin only }
         "415": { $ref: '#/components/responses/UnsupportedMediaType' }
         "502":
-          description: SMTP send failed (see `error` field)
+          description: "SMTP send failed (see `error` field). `code: mail_off` when email is off (no mail server is set): nothing was sent."
           content:
             application/json:
-              schema: { type: object, additionalProperties: true, properties: { ok: { type: boolean }, error: { type: string } } }
+              schema: { type: object, additionalProperties: true, properties: { ok: { type: boolean }, error: { type: string }, code: { type: string, enum: [mail_off] } } }
 
   /api/admin/smtp-settings:
     get:
@@ -11912,7 +11917,7 @@ paths:
         "400": { $ref: '#/components/responses/BadRequest' }
         "401": { $ref: '#/components/responses/Unauthorized' }
         "200":
-          description: "`{ok:true, sent:true, message}` (delivered), `{ok:true, sent:true, deferred:true, message}` (still queued at the deadline), or `{ok:true, sent:false, reason, message}` when no mail went: `recently_sent` (a code was emailed under two minutes ago), `desk_code_live` (a code shown at the desk is still live), `send_cap_reached` (the account's send budget is spent) or `send_failed` (the relay refused or failed the send)."
+          description: "`{ok:true, sent:true, message}` (delivered), `{ok:true, sent:true, deferred:true, message}` (still queued at the deadline), or `{ok:true, sent:false, reason, message}` when no mail went: `recently_sent` (a code was emailed under two minutes ago), `desk_code_live` (a code shown at the desk is still live), `send_cap_reached` (the account's send budget is spent), `send_failed` (the relay refused or failed the send) or `mail_off` (email is off: no mail server is set; no code was made)."
           content:
             application/json:
               schema:
@@ -11922,7 +11927,7 @@ paths:
                   ok: { type: boolean }
                   sent: { type: boolean }
                   deferred: { type: boolean, enum: [true], description: "Present, and true, only when the email was still being sent at the deadline." }
-                  reason: { type: string, enum: [recently_sent, desk_code_live, send_cap_reached, send_failed] }
+                  reason: { type: string, enum: [recently_sent, desk_code_live, send_cap_reached, send_failed, mail_off] }
                   message: { type: string }
         "403": { description: "Forbidden — not an admin, out of scope, a privileged target for a regular admin, or the competitor lock (see CompetitorCannotEdit)." }
         "404": { description: User not found }
@@ -15075,7 +15080,7 @@ paths:
         "500": { description: "`team_report_send_failed`: the run failed part-way; `sent`, `failed` and `refused` say what its ledger holds. Otherwise the shared internal error." }
         "429": { $ref: '#/components/responses/TooManyRequests' }
         "415": { $ref: '#/components/responses/UnsupportedMediaType' }
-        "409": { description: "No team, a dry-run event, or a Send now for this event still going out." }
+        "409": { description: "No team, a dry-run event, a Send now for this event still going out, or `mail_off` (email is off: no mail server is set)." }
         "404": { $ref: '#/components/responses/EventNotFound' }
         "403": { $ref: '#/components/responses/CsrfRefused' }
         "401": { $ref: '#/components/responses/Unauthorized' }
@@ -16053,7 +16058,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ForbiddenWithCompetitorLock' }
         "404": { description: "Event not found, or `no_certificate`." }
-        "409": { description: "`certificate_email_in_flight` — a send for this certificate is already running; `account_inactive` — the holder's account is blocked, denied or not approved; `certificate_revoked` — the certificate was revoked while the email was being prepared. Nothing is sent." }
+        "409": { description: "`certificate_email_in_flight` — a send for this certificate is already running; `account_inactive` — the holder's account is blocked, denied or not approved; `certificate_revoked` — the certificate was revoked while the email was being prepared; `mail_off` — email is off (no mail server is set). Nothing is sent." }
         "415": { $ref: '#/components/responses/UnsupportedMediaType' }
   /api/admin/competitions/{id}/certificates/reissue:
     post:
@@ -18282,7 +18287,10 @@ paths:
                   smtp_healthy:
                     type: boolean
                     nullable: true
-                    description: "Whether the last periodic SMTP check succeeded. `null` means it has not run yet (every freshly started server) and must NOT be shown as a failure; only an explicit `false` is."
+                    description: "Whether the last periodic SMTP check succeeded. `null` means it has not run yet (every freshly started server, and always while email is off) and must NOT be shown as a failure; only an explicit `false` is."
+                  mail_configured:
+                    type: boolean
+                    description: "False while email is OFF: no mail server is set (none in the environment, none saved in Settings → Email (SMTP)), so nothing is sent. The admin shell shows a banner until a relay is saved; read live, so it turns true at once on a save."
                   cxone_withdrawals_attention:
                     type: integer
                     format: int64
@@ -18511,7 +18519,8 @@ paths:
                   database_integrity_ok: { type: boolean, description: "The boot integrity check passed" }
                   database_schema_ok: { type: boolean, description: "Every column and index the app needs was there at boot" }
                   maintenance: { type: boolean }
-                  smtp_healthy: { type: boolean, nullable: true, description: "The last mail-relay probe's answer; null until it has run" }
+                  smtp_healthy: { type: boolean, nullable: true, description: "The last mail-relay probe's answer; null until it has run (always null while email is off)" }
+                  mail_configured: { type: boolean, description: "False while email is off: no mail server is set, so nothing is sent" }
                   smtp_checked_at: { type: string, format: date-time, nullable: true, description: "When the mail relay was last checked; null until a check ran (none under NODE_ENV=test)" }
                   build:
                     type: object
@@ -20436,6 +20445,7 @@ components:
             sender: { type: string }
             password_set: { type: boolean }
             saved_at: { type: string, format: date-time, nullable: true }
+        mail_configured: { type: boolean, description: "False while email is OFF: no relay in force (`in_use` null), so nothing is being sent." }
         password_unreadable: { type: boolean }
         environment_relay: { type: boolean, description: "The server's environment names a relay (SMTP_HOST)." }
         plaintext_allowed: { type: boolean, description: "SMTP_ALLOW_PLAINTEXT=1 in the environment: STARTTLS is not required." }
