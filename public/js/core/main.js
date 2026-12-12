@@ -885,6 +885,9 @@ function boot() {
   registerChange('cxone-audit-page-size',      (e, el) => _ns22.cxoneAuditPageSize(el.value));
   registerAction('settings-notes-retry',       () => _ns22.loadReleaseNotesCard()); // one caller, no poll
   registerAction('settings-health-retry',      () => _ns22.loadSystemHealthCard());
+  registerAction('settings-recovery-retry',    () => _ns22.loadRecoveryCard());
+  registerAction('recovery-restart',           () => _ns22.recoveryRestart());
+  registerAction('recovery-report',            () => _ns22.recoveryReport());
   registerAction('send-test-email',            (e, el) => _ns22.sendTestEmail(el));
   registerAction('smtp-reload',                () => _ns22.loadSmtpCard());        // one caller, no poll
   registerAction('smtp-test',                  () => _ns22.smtpTest());

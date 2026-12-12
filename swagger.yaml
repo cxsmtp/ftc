@@ -20,7 +20,7 @@ info:
     - Each operation's `security` is the authority on what it needs. Most require a signed-in session (`sessionAuth`) and, when they change state, a CSRF token as well. The public sign-in and sign-up operations need only the CSRF token, which is bound to the anonymous session cookie GET /api/csrf-token minted, so that cookie must be sent back with it. No GET checks a CSRF token. A few public operations need neither (`security: []`).
 
     - The built-in superadmin password is auto-generated on each server startup and logged to the console. After 10 consecutive failed login attempts **globally** (15-minute sliding window) the password is regenerated and re-logged. The counter is global rather than per-IP, so a distributed brute force can't sit below a per-IP threshold and never trip rotation. A successful login resets the counter. A 10-minute global rotation cooldown caps rotations at six per hour so sustained attacks can't keep the operator chasing a new password.
-  version: 9.6.0
+  version: 9.7.0
   contact:
     name: Hack Arena
 
@@ -18910,6 +18910,112 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         "403":
           $ref: '#/components/responses/Forbidden'
+
+  /api/admin/recovery:
+    get:
+      tags: [Admin - Settings]
+      summary: Whether this server can be restarted from Settings
+      security: [{ sessionAuth: [] }]
+      description: >
+        What Settings, Update and recovery, needs before it offers Restart the
+        server: whether anything is known to start the server again after it
+        exits (`RESTART_SUPPORTED`, else a container's marker file, else a
+        systemd service). Needs `settings.view`. Never cached; 30 reads a minute
+        per address (429 past it).
+      responses:
+        default: { $ref: '#/components/responses/UnexpectedError' }
+        "500": { $ref: '#/components/responses/InternalError' }
+        "429": { $ref: '#/components/responses/TooManyRequests' }
+        "400": { $ref: '#/components/responses/QueryParamRepeated' }
+        "200":
+          description: Whether a restart is offered, and what would start the server again
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [restart]
+                properties:
+                  restart:
+                    type: object
+                    additionalProperties: false
+                    required: [supported, supervisor]
+                    properties:
+                      supported: { type: boolean }
+                      supervisor: { type: string, nullable: true, enum: [setting, container, systemd, null] }
+        "401": { $ref: '#/components/responses/Unauthorized' }
+        "403": { $ref: '#/components/responses/Forbidden' }
+
+  /api/admin/restart:
+    post:
+      tags: [Admin - Settings]
+      summary: Restart the server (superadmin)
+      security: [{ sessionAuth: [], csrfHeader: [] }]
+      description: >
+        Answers, then stops the server the way SIGTERM does (requests in flight
+        finish, background email stops cleanly, the database closes) and exits
+        0, for whatever runs it to start it again. Every session ends: everyone
+        signs in again. Needs `ops.recovery`, which only a superadmin holds, and
+        `{"confirm": "restart"}`. Recorded as the `restart_requested` settings
+        event before the answer. Destructive-admin rate limit.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [confirm]
+              properties:
+                confirm: { type: string, enum: [restart] }
+      responses:
+        default: { $ref: '#/components/responses/UnexpectedError' }
+        "500": { $ref: '#/components/responses/InternalError' }
+        "429": { $ref: '#/components/responses/TooManyRequests' }
+        "202":
+          description: The restart has begun; the server stops once this answer is sent
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [ok, supervisor, started_at]
+                properties:
+                  ok: { type: boolean }
+                  supervisor: { type: string, enum: [setting, container, systemd] }
+                  started_at: { type: string, format: date-time, description: "When the server now stopping started: the page waits for /api/config to report a later one" }
+        "400": { description: "`restart_confirm_required`: the body did not say `{\"confirm\": \"restart\"}`." }
+        "401": { $ref: '#/components/responses/Unauthorized' }
+        "403": { $ref: '#/components/responses/CsrfRefused' }
+        "409": { description: "`restart_unsupported` (nothing is known to start the server again) or `restart_in_progress`." }
+        "415": { $ref: '#/components/responses/UnsupportedMediaType' }
+        "503": { description: "`restart_unavailable`: this server was built without the restart." }
+
+  /api/admin/troubleshooting-report:
+    get:
+      tags: [Admin - Settings]
+      summary: Download a troubleshooting report (superadmin)
+      security: [{ sessionAuth: [] }]
+      description: >
+        A plain-text file to send when asking for help: the version and build,
+        the start-up checks, the mail relay's state, the watchdog's checks and its
+        20 newest records, free disk, the database size, the backups the app can
+        see, and how many accounts and events there are. It holds no names, email
+        addresses, answers, log lines, hostnames or keys. Needs `ops.recovery`
+        (superadmin only). Recorded as an orphaned `data_exported` event. Never
+        cached; 30 a minute per address.
+      responses:
+        default: { $ref: '#/components/responses/UnexpectedError' }
+        "500": { $ref: '#/components/responses/InternalError' }
+        "429": { $ref: '#/components/responses/TooManyRequests' }
+        "400": { $ref: '#/components/responses/QueryParamRepeated' }
+        "200":
+          description: The report, as an attachment named troubleshooting-report-YYYY-MM-DD.txt
+          content:
+            text/plain:
+              schema: { type: string }
+        "401": { $ref: '#/components/responses/Unauthorized' }
+        "403": { $ref: '#/components/responses/Forbidden' }
 
   /api/admin/retention/purge:
     post:

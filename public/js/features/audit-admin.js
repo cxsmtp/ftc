@@ -247,6 +247,7 @@ export const AUDIT_ACTIVITY_LABELS = Object.freeze({
   watchdog_problem: "Watchdog: needs attention",
   watchdog_recovered: "Watchdog: working again",
   watchdog_repaired: "Watchdog: fixed itself",
+  restart_requested: "Server restart requested",
 });
 
 /** The plain wording for an event_type; an unknown key reads as itself with its

@@ -1307,6 +1307,32 @@ start. When outgoing email itself is the problem, its mail cannot arrive, so
 check About & health. The check interval is `WATCHDOG_EVERY_SECONDS` (default
 300, at least 30).
 
+## Update & recovery
+
+**Settings → Update & recovery** says how this server gets new versions (on the
+`stable` channel, a server set up with the Podman installer checks every day for
+a signed release, backs up its database first, and goes back to the version
+before if the new one does not start), shows its newest backup, and lists what
+to do when something goes wrong. Two actions are yours alone:
+
+- **Restart the server** stops it and lets whatever runs it start it again,
+  usually within a minute. **Everyone is signed out**, participants in a live
+  event included, and must sign in again; nothing saved is lost. The page waits
+  and reloads itself once the server is back. On a server set up with the
+  Podman installer the database is backed up before it starts again. It is
+  offered only where
+  something is known to start the server again: a container (Docker or Podman)
+  or a systemd service. Anywhere else the section says so; restart the server
+  where it runs. `RESTART_SUPPORTED=1` (or `0`) overrides the guess.
+- **Download report** saves a troubleshooting report, a text file to send when
+  you ask for help: the version and build, the start-up checks, the mail relay's
+  state, the watchdog's checks and recent records, free disk, the backups the
+  app can see, and how many accounts and events there are. It holds no names,
+  email addresses, answers, log lines, hostnames or keys. Each download is on
+  the Audit page.
+
+Administrators see the section without the two buttons.
+
 ## Platform name
 
 **Settings → Branding** is where the platform is named, and **only a superadmin (or a

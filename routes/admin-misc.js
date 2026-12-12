@@ -8,7 +8,7 @@
 // (v7.0.0 refactor: route split — extracted verbatim from server.js.)
 
 const db = require("../db");
-const { requireAdmin, requireSuperAdmin, csrfProtection, rateLimit, destructiveAdminLimit } = require("../lib/middleware");
+const { requireAdmin, requireSuperAdmin, requirePermission, csrfProtection, rateLimit, destructiveAdminLimit } = require("../lib/middleware");
 const { getAdminIdentity, recordOrphanedAuditEvent, recordSettingsEvent, recordUserEvent, reqContext, runTxnWithMirrorBuffer } = require("../lib/audit");
 const { swallowed } = require("../lib/best-effort");
 const fs = require("fs");
@@ -17,14 +17,18 @@ const { decodeCxOneApiKey } = require("../lib/cxone");
 const { transporter, resolveSender, smtpHealthy, smtpLastCheck, withSmtpSlot, mailConfigured } = require("../lib/email");
 const { BUILD_INFO } = require("../lib/build-info");
 const { backupStatusCached } = require("../lib/backup-status");
-const { getPlatformName } = require("../lib/settings");
+const { getPlatformName, getRequireAccountApproval } = require("../lib/settings");
+const { getPlatformLook } = require("../lib/platform-look");
+const { restartSupervisor, buildTroubleshootingReport } = require("../lib/recovery");
+const { recentServerErrors } = require("../lib/watchdog");
+const { competitionStatus } = require("../lib/competitions");
 const { normaliseEmail, canonicaliseIp, ipAddressRange } = require("../lib/util");
 const { listOpenAlerts, ackAlert } = require("../lib/admin-alerts"); // v7.16.0 — operator alerts
 const { sweepExpiredEvents, lastPurge, EVENT_RETENTION_DAYS, EVENT_RETENTION_MS, PURGE_MAX_PER_RUN, EVENT_TABLES } = require("../lib/event-retention");
 const { listCxOneWithdrawals, cxOneWithdrawalCounts, cxOneWithdrawalPastRetentionCount, cxOneWithdrawalAttentionCount, retryCxOneWithdrawal, dismissCxOneWithdrawal } = require("../lib/cxone-withdraw"); // v8.12.7
 const { actingAdminId, competitionDenied, competitorIds } = require("../lib/event-admin");
 const { competitorEditDenied } = require("../lib/staff-compete");
-const { actorPermissions } = require("../lib/rbac");
+const { actorPermissions, roleIdsOfClass } = require("../lib/rbac");
 const { validateBody } = require("../lib/validate");
 const { findUserByAddress } = require("../lib/account-lookup");
 
@@ -65,7 +69,7 @@ const CXONE_WITHDRAWAL_ACTION_SCHEMA = {
 module.exports = function register(app, deps = {}) {
 // The instance-health gate (server.js `_instanceInService`), handed to the manual
 // retention purge so its image sweep holds exactly as the daily pass's does.
-const { isHealthy, healthState, watchdogStatus } = deps;
+const { isHealthy, healthState, watchdogStatus, restartServer } = deps;
 // v7.7.17 — event-data retention. GET surfaces the configured window + the last
 // purge summary (in-process, resets on restart until the boot sweep runs) so an
 // operator can confirm the policy is active. The daily background purge runs
@@ -237,7 +241,10 @@ function _freeGib(dir) {
     return Math.round((s.bavail * s.bsize / _GIB) * 10) / 10;
   } catch (e) { swallowed("admin-misc:statfs", e); return null; }
 }
-app.get("/api/admin/system-health", requireAdmin, systemHealthLimit, (req, res) => {
+// The facts the page and the troubleshooting report share. `full` adds what only
+// a superadmin is shown (the database's size, the Node version, the start time,
+// the newest backup's size).
+function _systemHealthBody(full) {
   const h = typeof healthState === "function" ? healthState() : {};
   const smtp = smtpHealthy();
   const body = {
@@ -258,11 +265,11 @@ app.get("/api/admin/system-health", requireAdmin, systemHealthLimit, (req, res) 
   };
   // The size walk is a superadmin's alone (only they are shown it), and the
   // folder's answer is kept a minute (lib/backup-status.js backupStatusCached).
-  const bk = backupStatusCached(undefined, { withSize: !!req.session.isSuperAdmin });
+  const bk = backupStatusCached(undefined, { withSize: !!full });
   body.backups = bk.visible
     ? { visible: true, count: bk.count, newest_at: bk.newest_at, newest_complete: bk.newest_complete }
     : { visible: false, reason: bk.reason };
-  if (req.session.isSuperAdmin) {
+  if (full) {
     if (bk.visible) { body.backups.newest_size_mib = bk.newest_size_mib; body.backups.newest_size_exact = bk.newest_size_exact; }
     let size = null;
     // The main file plus its write-ahead log, which holds every commit since the
@@ -277,8 +284,104 @@ app.get("/api/admin/system-health", requireAdmin, systemHealthLimit, (req, res) 
     body.node_version = process.version;
     body.started_at = SERVER_STARTED_AT;
   }
+  return body;
+}
+app.get("/api/admin/system-health", requireAdmin, systemHealthLimit, (req, res) => {
+  const body = _systemHealthBody(!!req.session.isSuperAdmin);
   res.set("Cache-Control", "no-store");
   res.json(body);
+});
+
+// ── Update & recovery (lib/recovery.js) ──────────────────────────────────────
+// GET  /api/admin/recovery                 whether this server can be restarted
+//                                          from the app (settings.view)
+// POST /api/admin/restart                  restart it ({confirm:"restart"};
+//                                          ops.recovery: superadmin only)
+// GET  /api/admin/troubleshooting-report   the report, plain text (ops.recovery)
+app.get("/api/admin/recovery", requireAdmin, systemHealthLimit, (req, res) => {
+  const supervisor = restartSupervisor();
+  res.set("Cache-Control", "no-store");
+  res.json({ restart: { supported: supervisor !== null, supervisor } });
+});
+
+// Answered first, then the ordinary SIGTERM drain runs (server.js
+// gracefulShutdown, handed in as `restartServer`) once the answer has gone out:
+// the drain waits for requests in flight, so this one must be finished. The
+// supervisor starts the server again; every session ends (a new session secret).
+let _restartRequested = false;
+app.post("/api/admin/restart", requireAdmin, requirePermission("ops.recovery"), destructiveAdminLimit, csrfProtection, (req, res) => {
+  if (req.body?.confirm !== "restart")
+    return res.status(400).json({ error: 'To restart the server, send {"confirm": "restart"}.', code: "restart_confirm_required" });
+  const supervisor = restartSupervisor();
+  if (supervisor === null) {
+    return res.status(409).json({ code: "restart_unsupported",
+      error: "This server cannot be restarted from here: nothing is known to start it again. Restart it where it runs (for a Podman install: sudo systemctl restart <app>)." });
+  }
+  if (typeof restartServer !== "function") return res.status(503).json({ error: "Restart is not available on this server.", code: "restart_unavailable" });
+  if (_restartRequested) return res.status(409).json({ code: "restart_in_progress", error: "The server is already restarting." });
+  _restartRequested = true;
+  try {
+    runTxnWithMirrorBuffer(() => recordSettingsEvent("server", "restart_requested", getAdminIdentity(req), { supervisor, version: PLATFORM_VERSION, ...reqContext(req) }));
+  } catch (e) { _restartRequested = false; throw e; }
+  res.on("finish", () => { setImmediate(() => restartServer()); });
+  res.set("Connection", "close").status(202).json({ ok: true, supervisor, started_at: SERVER_STARTED_AT });
+});
+
+// The report holds no personal data (lib/recovery.js): counts, states and times.
+// Recorded as an orphaned data_exported event, as every export is.
+app.get("/api/admin/troubleshooting-report", requireAdmin, requirePermission("ops.recovery"), systemHealthLimit, (req, res) => {
+  const now = new Date();
+  const hb = _systemHealthBody(true);
+  const counts = {};
+  try {
+    counts.accounts = db.prepare("SELECT COUNT(*) AS n FROM users").get().n;
+    counts.admins = db.prepare("SELECT COUNT(*) AS n FROM users WHERE role IN (SELECT value FROM json_each(?))")
+      .get(JSON.stringify([...roleIdsOfClass("all"), ...roleIdsOfClass("granted")])).n;
+    const slotsBy = new Map();
+    for (const t of db.prepare("SELECT * FROM competition_timeslots").all()) {
+      if (!slotsBy.has(t.competition_id)) slotsBy.set(t.competition_id, []);
+      slotsBy.get(t.competition_id).push(t);
+    }
+    counts.events_live = 0; counts.events_upcoming = 0; counts.events_ended = 0;
+    for (const c of db.prepare("SELECT * FROM competitions").all()) {
+      const st = competitionStatus(c, slotsBy.get(c.id) || []);
+      if (st === "live") counts.events_live += 1;
+      else if (st === "upcoming") counts.events_upcoming += 1;
+      else if (st === "ended") counts.events_ended += 1;
+    }
+  } catch (e) { swallowed("admin-misc:report-counts", e, { level: "warn" }); }
+  let watchdogEvents = [];
+  try {
+    watchdogEvents = db.prepare(
+      "SELECT changed_at, event_type, details FROM orphan_events WHERE scope = 'system' AND scope_id = 'watchdog' ORDER BY changed_at DESC LIMIT 20",
+    ).all().map(r => {
+      let d = {};
+      try { d = JSON.parse(r.details) || {}; } catch (e) { swallowed("admin-misc:report-details", e); }
+      return { at: r.changed_at, type: r.event_type, check: d.check, code: d.code };
+    });
+  } catch (e) { swallowed("admin-misc:report-watchdog", e, { level: "warn" }); }
+  let look = null;
+  try { const pl = getPlatformLook(); look = pl ? [pl.look, pl.mode, pl.lock ? "locked" : null].filter(Boolean).join(", ") : null; }
+  catch (e) { swallowed("admin-misc:report-look", e); }
+  const text = buildTroubleshootingReport({
+    now: now.toISOString(), version: hb.version, build: hb.build, node: hb.node_version,
+    started_at: hb.started_at, uptime_seconds: hb.uptime_seconds,
+    restart_supervisor: restartSupervisor(),
+    health: { integrity: hb.database_integrity_ok, schema: hb.database_schema_ok, maintenance: hb.maintenance },
+    mail: { configured: hb.mail_configured, healthy: hb.smtp_healthy, checked_at: hb.smtp_checked_at },
+    disk: { data_free_gib: hb.data_free_gib, uploads_free_gib: hb.uploads_free_gib },
+    database_size_mib: hb.database_size_mib, backups: hb.backups, retention_days: hb.event_retention_days,
+    counts, settings: { approval: getRequireAccountApproval(), platform_look: look },
+    watchdog: hb.watchdog, watchdog_events: watchdogEvents,
+    server_errors_15min: recentServerErrors(now.getTime()),
+  });
+  recordOrphanedAuditEvent("export", "troubleshooting-report", "data_exported", getAdminIdentity(req), {
+    export_type: "troubleshooting-report", ...reqContext(req),
+  });
+  const day = now.toISOString().slice(0, 10);
+  res.set("Cache-Control", "no-store");
+  res.set("Content-Disposition", `attachment; filename="troubleshooting-report-${day}.txt"`);
+  res.type("text/plain; charset=utf-8").send(text);
 });
 
 // Superadmin-only manual purge — runs one sweep immediately (the same engine the
