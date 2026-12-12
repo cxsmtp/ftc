@@ -1279,6 +1279,34 @@ the blocked-address alerts, the **CxOne API audit** and **About & health** (with
 sees: the database and backup sizes, the Node.js version and when the server started); a custom role sees the cards
 for the permissions you gave it.
 
+## The watchdog
+
+The server watches itself. Every 5 minutes its **watchdog** runs five checks:
+the **database** passed its start-up checks and still takes a write; **outgoing
+email** (the mail server answered its last check; not checked while email is
+off); **disk space** (the data and uploads volumes each have at least 1 GB
+free); **background email** (no certificate, team report or reminder has waited
+over an hour to go out); and **server errors** (fewer than 30 failed requests in
+the last 15 minutes). Settings → About & health → **This server** shows each
+check under **Watchdog**.
+
+When a check fails, the watchdog first tries to fix it, once per problem: it
+reconnects to the mail server, deletes the oldest rotated logs to free space, or
+runs the stuck email now. Then it checks again. Every active superadmin is
+emailed:
+
+- **Fixed itself** when the repair worked (at most once every 6 hours for the
+  same check);
+- **Needs attention** when the check fails twice in a row, with what to do;
+- **Working again** when a check that needed attention passes.
+
+Each of these is also on the Audit page. While maintenance mode is on the
+watchdog pauses. It never rolls the server back: on a server set up with the
+Podman installer, `podman auto-update` does that for a release that does not
+start. When outgoing email itself is the problem, its mail cannot arrive, so
+check About & health. The check interval is `WATCHDOG_EVERY_SECONDS` (default
+300, at least 30).
+
 ## Platform name
 
 **Settings → Branding** is where the platform is named, and **only a superadmin (or a

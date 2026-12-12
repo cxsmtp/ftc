@@ -519,6 +519,28 @@ const SCENARIOS = {
       return { email: p.email, before };
     },
   },
+  watchdog_alert: {
+    what: "the watchdog tells every superadmin a check needs attention",
+    async run() {
+      const sa = await admin();
+      // The built-in superadmin has no mailbox: a user-backed colleague.
+      const p = await participant(sa, "wd-peer");
+      const rr = await sa.post(`/api/admin/participants/${p.id}/role`, { role: "superadmin" }, await sa.h());
+      expect(rr.ok, `promote: ${rr.text}`).toBeTruthy();
+      const before = smtp.messages.length;
+      // Two failed checks in a row: the second is "needs attention". The
+      // errors check has no repair, so nothing real is touched.
+      const fail = { errors: { ok: false, code: "error_rate" } };
+      const t1 = await sa.post("/api/test/watchdog-tick", { reset: true, override: fail }, await sa.h());
+      expect(t1.ok, t1.text).toBeTruthy();
+      expect(t1.body.checks.find(c => c.check === "errors").state, "one failure only watches").toBe("watching");
+      const t2 = await sa.post("/api/test/watchdog-tick", { override: fail }, await sa.h());
+      expect(t2.body.checks.find(c => c.check === "errors").state).toBe("attention");
+      // Leave it working again for the rest of the file.
+      await sa.post("/api/test/watchdog-tick", { reset: true, override: { errors: { ok: true } } }, await sa.h());
+      return { email: p.email, before };
+    },
+  },
 };
 
 // Reasons the code can emit that this file deliberately does NOT drive.
@@ -586,8 +608,9 @@ test.describe("v8.7.6 — every email the platform sends is driven, and the mess
         }
         const call = src.slice(m.index + m[0].length, i - 1).trim();
         // The reason is the last argument, or the one before the optional `about`
-        // object naming the event(s) the mail concerns (lib/email.js).
-        const r = call.match(/"([a-z_]+)"\s*(?:,\s*\{[\s\S]*\}\s*)?$/);
+        // object naming the event(s) the mail concerns (lib/email.js), or `null`
+        // for a mail about no event.
+        const r = call.match(/"([a-z_]+)"\s*(?:,\s*(?:\{[\s\S]*\}|null)\s*)?$/);
         if (r) live.add(r[1]);
       }
     }

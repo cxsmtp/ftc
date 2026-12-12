@@ -31,7 +31,8 @@ const { PLATFORM_VERSION, BASE_URL, SESSION_SECRET, DATA_DIR, PERF_SPAN_SLOW_MS 
 //     LOG_DISABLE_ACCESS (true disables HTTP access logging; default false)
 //     LOG_CONSOLE_MIRROR (default true in non-prod, false in prod — also mirror to stdout)
 // ═══════════════════════════════════════════════════════════════════════════
-const { log, logAccess, sanitiseForLog, LOG_DIR, LOG_DISABLE_ACCESS, LOG_LEVELS, _freeSpaceBytes, logWriteFailureCount } = require("./lib/log"); // v7.0.0: logging/redaction/retention extracted to lib/log.js
+const { log, logAccess, sanitiseForLog, LOG_DIR, LOG_DISABLE_ACCESS, LOG_LEVELS, _freeSpaceBytes, logWriteFailureCount, runLogRetentionCleanup } = require("./lib/log");
+const { noteServerError: _noteServerError } = require("./lib/watchdog"); // the watchdog's 5xx count, fed by the access hook // v7.0.0: logging/redaction/retention extracted to lib/log.js
 const { swallowed, unrecordedSwallowCount } = require("./lib/best-effort");
 // Crash-safety: capture unhandled errors so they appear in logs instead of vanishing.
 process.on("unhandledRejection", (err) => {
@@ -965,6 +966,8 @@ function _accessActor(req) {
 app.use((req, res, next) => {
   req.id = uuid();
   res.setHeader("X-Request-ID", req.id);
+  // The watchdog's error-rate check counts every 5xx answered (lib/watchdog.js).
+  res.on("finish", () => { if (res.statusCode >= 500) _noteServerError(); });
   if (LOG_DISABLE_ACCESS) return next();
   // HEAD requests (probes, preflight-style checks) are noisy in dev — skip them.
   if (_IS_DEV && req.method === "HEAD") return next();
@@ -3956,6 +3959,21 @@ if (process.env.NODE_ENV === "test") {
       res.json({ ok: true, ...out });
     } catch (e) { res.status(500).json({ error: e.message }); }
   });
+  // The watchdog (lib/watchdog.js), which no timer runs under test: one tick.
+  // `{override: {check: result}}` stands in for a check's result (`{ok:true}`,
+  // `{ok:false, code}` or `{skip: reason}`), and `{afterRepair: {check: result}}`
+  // for what the check finds after its (then simulated) repair; `{reset:true}`
+  // forgets every check's state first. Answers the status the Settings card reads.
+  app.post("/api/test/watchdog-tick", express.json(), async (req, res) => {
+    try {
+      const b = req.body || {};
+      const obj = (v) => (v && typeof v === "object" && !Array.isArray(v) ? v : undefined);
+      if (b.reset === true) _watchdog.reset();
+      if (b.resetErrors === true) require("./lib/watchdog")._resetServerErrors();
+      const out = await _watchdog.tick({ override: obj(b.override), afterRepair: obj(b.afterRepair) });
+      res.json({ ok: true, ...out });
+    } catch (e) { res.status(500).json({ error: e.message }); }
+  });
   // Run the SIGTERM drain, `gracefulShutdown` (end of this file), which no signal
   // reaches under NODE_ENV=test: the workers stop starting work at once (a mail
   // pass finishes the send it is on, then stops), the drain waits for them, the
@@ -6114,9 +6132,89 @@ require("./routes/users")(app); // RBAC — Users & roles (admin accounts, custo
 // Default-CxOne credential (get/set/clear), the operator SMTP test-email
 // diagnostic, and the unsubscribed-list view + re-subscribe now live in
 // routes/admin-misc.js, registered here in one call.
+// ── The self-healing watchdog (lib/watchdog.js) ──────────────────────────────
+// Five checks every WATCHDOG_EVERY_SECONDS, a repair once per problem, and mail
+// to every active superadmin when a check needs attention, fixes itself or works
+// again. Its state survives a restart (settings `watchdog_state`), so a problem
+// already mailed is not mailed again and still gets its "working again".
+const _watchdogLib = require("./lib/watchdog");
+function _watchdogRecipients() {
+  try {
+    return db.prepare(
+      "SELECT id, email, first_name, timezone FROM users WHERE role='superadmin' AND blocked=0 AND denied_at IS NULL AND email IS NOT NULL"
+    ).all().filter((r) => r && r.email);
+  } catch (e) { swallowed("server:watchdog-recipients", e); return []; }
+}
+const _WATCHDOG_SUBJECT = Object.freeze({
+  attention: (n) => `Needs attention: ${n}`,
+  fixed: (n) => `Fixed itself: ${n}`,
+  recovered: (n) => `Working again: ${n}`,
+});
+function _watchdogNotify(kind, check, code, info) {
+  const platformName = getPlatformName();
+  const atIso = now().toISOString();
+  for (const r of _watchdogRecipients()) {
+    const when = formatEmailDate(new Date(atIso), r.timezone);
+    const lead = kind === "attention"
+      ? `The server's watchdog found a problem it could not fix by itself (checked ${when}).`
+      : kind === "fixed"
+        ? `The server's watchdog found a problem and fixed it by itself (${when}). Nothing needs doing; this is for your records.`
+        : `The problem the watchdog reported earlier has cleared (${when}).`;
+    const body = `<p>${escapeHtml(lead)}</p><p><strong>${escapeHtml(info.name)}</strong>: ${escapeHtml(info.problem)}</p>`
+      + (kind === "attention" ? `<p><strong>What to do:</strong> ${escapeHtml(info.advice)}</p>` : "")
+      + `<p>Settings → About &amp; health shows every check.</p>`;
+    const { html, text } = buildEmail(platformName, { greeting: r.first_name || null, body, linkUrl: `${BASE_URL}/`, linkText: `Open ${platformName}` });
+    trackDetachedSend(sendEmailLogged(r.id, {
+      to: r.email, subject: `${platformName} — ${_WATCHDOG_SUBJECT[kind](info.name)}`, html, text,
+    }, "watchdog_alert", null).catch((e) => swallowed("server:watchdog-mail", e, { level: "warn" })));
+  }
+}
+const _watchdog = _watchdogLib.createWatchdog({
+  checks: _watchdogLib.buildChecks({
+    instanceHealth: () => ({ integrity: _dbIntegrityOk, schema: _dbSchemaOk }),
+    writeHeartbeat: () => db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('watchdog_heartbeat_at', ?)").run(now().toISOString()),
+    mailConfigured,
+    smtpHealthy,
+    dirs: () => [DATA_DIR, UPLOADS_DIR],
+    freeBytes: (dir) => { const f = _freeSpaceBytes(dir); return f ? f.free : null; },
+    now,
+    oldestOverdueBefore: (iso) => !!(
+      db.prepare("SELECT 1 FROM certificate_dispatch_jobs WHERE due_at < ? LIMIT 1").get(iso)
+      || db.prepare("SELECT 1 FROM team_report_jobs WHERE due_at < ? LIMIT 1").get(iso)
+      || db.prepare("SELECT 1 FROM email_reminders WHERE sent=0 AND claimed_at IS NULL AND send_at < ? LIMIT 1").get(iso)),
+  }),
+  repairs: {
+    mail: () => require("./lib/email").reconnectSmtpNow("watchdog"),
+    disk: () => runLogRetentionCleanup(),
+    queues: async () => {
+      await runCertificateDispatch();
+      await require("./lib/team-reports").runTeamReports();
+      await runReminderTick();
+    },
+  },
+  notify: _watchdogNotify,
+  record: (type, details) => recordOrphanedAuditEvent("system", "watchdog", type, "system", details),
+  now,
+  // The watchdog keeps its state in a settings row, read once here.
+  load: () => {
+    const v = db.prepare("SELECT value FROM settings WHERE key='watchdog_state'").get()?.value;
+    return v ? JSON.parse(v) : null;
+  },
+  save: (state) => db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('watchdog_state', ?)").run(JSON.stringify(state)),
+  // Maintenance mode is the operator taking the server out of service on purpose.
+  paused: () => (_maintenanceState().active ? "maintenance" : null),
+});
+function startWatchdog() {
+  if (process.env.NODE_ENV === "test") return;
+  const every = _watchdogLib.everySeconds() * 1000;
+  setTimeout(() => { _watchdog.tick().catch((e) => swallowed("server:watchdog-tick", e, { level: "warn" })); }, 60_000).unref();
+  setInterval(() => { _watchdog.tick().catch((e) => swallowed("server:watchdog-tick", e, { level: "warn" })); }, every).unref();
+}
+
 require("./routes/admin-misc")(app, { isHealthy: _instanceInService,
   // Settings → About & health reads the same facts the gate does, each apart.
-  healthState: () => ({ integrity: _dbIntegrityOk, schema: _dbSchemaOk, maintenance: _maintenanceState().active }) });
+  healthState: () => ({ integrity: _dbIntegrityOk, schema: _dbSchemaOk, maintenance: _maintenanceState().active }),
+  watchdogStatus: () => _watchdog.status() });
 // Settings → Email (SMTP): the mail relay in force, saved in the app or from the
 // environment (routes/smtp-settings.js).
 require("./routes/smtp-settings")(app);
@@ -11095,6 +11193,7 @@ portCheck.once('listening', () => {
       // boot in maintenance resumes them once it is lifted. Not under test — the
       // shared server never calls a realm.
       if (process.env.NODE_ENV !== "test") startCxOneProvisionResume({ isHealthy: _instanceInService });
+      startWatchdog(); // lib/watchdog.js: five checks every 5 minutes (not under test)
     });
     _httpServer.keepAliveTimeout = 65_000;
     _httpServer.headersTimeout   = 66_000;
