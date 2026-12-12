@@ -309,24 +309,24 @@ test.describe("Built-in templates", () => {
   test("Restore built-in templates names a built-in “(built-in)” when an administrator's template took its name, and skips it when both names are taken", async () => {
     const list = async () => (await (await sa.get("/api/admin/event-templates")).json()).templates;
     const bi = (await list()).find(t => t.builtin_key === "tournament-2h");
-    expect(bi && bi.name, "PRECONDITION: the built-in Competition template").toBe("Competition (several sessions)");
+    expect(bi && bi.name, "PRECONDITION: the built-in Competition template").toBe(BUILTIN_TEMPLATES.find(b => b.key === "tournament-2h").name);
     // Deleted before built-ins were protected (no route deletes one now).
     write(db => db.prepare("DELETE FROM event_templates WHERE id=?").run(bi.id));
-    const own = await makeTemplate({ name: "Competition (several sessions)", event_kind: "tournament", settings: { duration_minutes: 45 } });
+    const own = await makeTemplate({ name: "Competition (one day)", event_kind: "tournament", settings: { duration_minutes: 45 } });
     const r = await sa.post("/api/admin/event-templates/restore-builtins", { headers: H(saCsrf) });
     expect(r.status(), await r.text()).toBe(200);
-    expect((await r.json()).restored.map(x => [x.name, x.builtin_key])).toEqual([["Competition (several sessions) (built-in)", "tournament-2h"]]);
+    expect((await r.json()).restored.map(x => [x.name, x.builtin_key])).toEqual([["Competition (one day) (built-in)", "tournament-2h"]]);
     const after = await list();
-    expect(after.filter(t => t.builtin_key === "tournament-2h").map(t => [t.name, t.is_builtin]), "the built-in is back under the other name").toEqual([["Competition (several sessions) (built-in)", true]]);
-    expect(after.find(t => t.id === own.id), "the administrator's template keeps its name").toMatchObject({ name: "Competition (several sessions)", is_builtin: false, builtin_key: null });
+    expect(after.filter(t => t.builtin_key === "tournament-2h").map(t => [t.name, t.is_builtin]), "the built-in is back under the other name").toEqual([["Competition (one day) (built-in)", true]]);
+    expect(after.find(t => t.id === own.id), "the administrator's template keeps its name").toMatchObject({ name: "Competition (one day)", is_builtin: false, builtin_key: null });
 
     // Both names taken: it is skipped, never a failure, and still listed as missing.
     write(db => db.prepare("DELETE FROM event_templates WHERE builtin_key='tournament-2h'").run());
-    await makeTemplate({ name: "Competition (several sessions) (built-in)", event_kind: "tournament", settings: { duration_minutes: 30 } });
+    await makeTemplate({ name: "Competition (one day) (built-in)", event_kind: "tournament", settings: { duration_minutes: 30 } });
     const r2 = await sa.post("/api/admin/event-templates/restore-builtins", { headers: H(saCsrf) });
     expect(r2.status(), await r2.text()).toBe(200);
     expect((await r2.json()).restored).toEqual([]);
-    expect((await (await sa.get("/api/admin/event-templates/deleted")).json()).missing_builtins).toEqual(["Competition (several sessions)"]);
+    expect((await (await sa.get("/api/admin/event-templates/deleted")).json()).missing_builtins).toEqual(["Competition (one day)"]);
   });
 
   test("the builtin_key backfill keys the built-ins seeded before the column by name and type, once, and never an administrator's template", () => {
@@ -351,10 +351,12 @@ test.describe("Built-in templates", () => {
       // administrator had renamed one built-in, changed another's type, and
       // given a template of their own the freed name.
       write(db => {
-        // Such a database holds the built-ins under their FIRST definitions.
+        // Such a database holds the built-ins under their FIRST definitions
+        // (the last of `previous`, which lists them newest first).
         for (const b of BUILTIN_TEMPLATES) {
+          const first = b.previous[b.previous.length - 1];
           db.prepare("UPDATE event_templates SET name=?, description=?, settings=? WHERE builtin_key=?")
-            .run(b.previous.name, b.previous.description, JSON.stringify(b.previous.settings), b.key);
+            .run(first.name, first.description, JSON.stringify(first.settings), b.key);
         }
         db.prepare("UPDATE event_templates SET builtin_key=NULL").run();
         db.prepare("UPDATE event_templates SET name='Our tournament' WHERE name='Tournament (2 h)'").run();
@@ -379,12 +381,13 @@ test.describe("Built-in templates", () => {
     } finally { fs.rmSync(dir, { recursive: true, force: true }); }
   });
 
-  // The built-ins became the kinds' RECOMMENDED SETUPS (renamed, re-described,
-  // the booth one a full day). A stored built-in moves only while it still
-  // equals the definition it replaced, so an administrator's edit is kept; a
-  // new name another template holds leaves the row as it is; once, behind its
-  // marker, written even when nothing moved.
-  test("the recommended-setup rename moves only an untouched built-in, once, and never onto a name another template holds", () => {
+  // The built-ins are the kinds' RECOMMENDED SETUPS, redefined as one-day
+  // events (owner's brief, 11 Dec 2026). A stored built-in moves only while it
+  // still equals ONE of the definitions it replaced (`previous`, newest first),
+  // so an administrator's edit is kept; a new name another template holds
+  // leaves the row as it is; once, behind its marker, written even when
+  // nothing moved.
+  test("the recommended-setup redefinition moves only an untouched built-in, from any earlier definition, once, and never onto a name another template holds", () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "tpl-rename-"));
     const dbFile = path.join(dir, "hackathon.db");
     const boot = (label) => {
@@ -396,51 +399,52 @@ test.describe("Built-in templates", () => {
       expect(r.status, `${label}: ${r.stderr}`).toBe(0);
       return r;
     };
-    const MARKER = "event_templates_renamed_at";
+    const MARKER = "event_templates_redefined_at";
     const byKey = () => Object.fromEntries(sql(db => db.prepare("SELECT builtin_key, name, description, settings FROM event_templates WHERE is_builtin=1").all(), dbFile)
       .map(r => [r.builtin_key, { name: r.name, description: r.description, settings: JSON.parse(r.settings) }]));
     const marker = () => sql(db => db.prepare("SELECT value FROM settings WHERE key=?").get(MARKER), dbFile);
     const def = (key) => BUILTIN_TEMPLATES.find(b => b.key === key);
-    const current = (b) => ({ name: b.name, description: b.description, settings: { ...b.settings } });
-    const previous = (b) => ({ name: b.previous.name, description: b.previous.description, settings: { ...b.previous.settings } });
+    const shape = (d) => ({ name: d.name, description: d.description, settings: { ...d.settings } });
+    const oldest = (b) => b.previous[b.previous.length - 1];
+    const put = (db, key, d) => db.prepare("UPDATE event_templates SET name=?, description=?, settings=? WHERE builtin_key=?")
+      .run(d.name, d.description, JSON.stringify(d.settings), key);
     try {
       boot("first boot");
-      expect(byKey(), "PRECONDITION: a fresh database seeds the current definitions").toEqual(Object.fromEntries(BUILTIN_TEMPLATES.map(b => [b.key, current(b)])));
-      expect(byKey()["booth-quick-spin"].settings.duration_minutes, "PRECONDITION: the booth setup runs a full day").toBe(480);
+      expect(byKey(), "PRECONDITION: a fresh database seeds the current definitions").toEqual(Object.fromEntries(BUILTIN_TEMPLATES.map(b => [b.key, shape(b)])));
+      for (const k of ["booth-quick-spin", "tournament-2h"]) {
+        expect(byKey()[k].settings.duration_minutes, `PRECONDITION: ${k} runs a seven-hour day`).toBe(420);
+      }
+      expect(BUILTIN_TEMPLATES.every(b => b.previous.length >= 2), "PRECONDITION: each built-in keeps two earlier definitions").toBe(true);
       expect(marker(), "a fresh database writes the marker though nothing moved").toBeTruthy();
 
-      // A database from before the rename: every built-in under its first
-      // definition, no marker. The Competition one an administrator re-worded;
-      // the Booth one's new name another template took (in other letter case).
-      // The Program one's rename changes only a letter's case, which its own
-      // row must not count as a clash.
+      // A database from before: the Program under its LATER earlier definition
+      // (9.3's), the others under their first. The Competition one an
+      // administrator re-worded; the Booth one's new name another template took
+      // (in other letter case).
       write(db => {
-        for (const b of BUILTIN_TEMPLATES) {
-          db.prepare("UPDATE event_templates SET name=?, description=?, settings=? WHERE builtin_key=?")
-            .run(b.previous.name, b.previous.description, JSON.stringify(b.previous.settings), b.key);
-        }
+        put(db, "program-30d", def("program-30d").previous[0]);
+        put(db, "tournament-2h", oldest(def("tournament-2h")));
+        put(db, "booth-quick-spin", oldest(def("booth-quick-spin")));
         db.prepare("UPDATE event_templates SET description='Our own words' WHERE builtin_key='tournament-2h'").run();
         const at = new Date().toISOString();
         db.prepare("INSERT INTO event_templates (id, name, description, event_kind, settings, task_ids, created_at, updated_at, is_builtin) VALUES (?,?,'','booth','{\"duration_minutes\":600}','[]',?,?,0)")
           .run(require("crypto").randomUUID(), def("booth-quick-spin").name.toUpperCase(), at, at);
         db.prepare("DELETE FROM settings WHERE key=?").run(MARKER);
       }, dbFile);
-      expect(def("program-30d").name.toLowerCase(), "PRECONDITION: the Program rename is a change of case").toBe(def("program-30d").previous.name.toLowerCase());
       const second = boot("second boot");
       const after = byKey();
-      expect(after["program-30d"], "the untouched built-in moves to its recommended setup").toEqual(current(def("program-30d")));
+      expect(after["program-30d"], "the untouched built-in moves to its recommended setup").toEqual(shape(def("program-30d")));
       expect(after["tournament-2h"], "the edited one is left exactly as the administrator left it")
-        .toEqual({ ...previous(def("tournament-2h")), description: "Our own words" });
-      expect(after["booth-quick-spin"], "the one whose new name is taken keeps its first definition").toEqual(previous(def("booth-quick-spin")));
-      expect(second.stderr, "and the skip is logged").toContain(`kept its name: another template is already called "${def("booth-quick-spin").name}"`);
+        .toEqual({ ...shape(oldest(def("tournament-2h"))), description: "Our own words" });
+      expect(after["booth-quick-spin"], "the one whose new name is taken keeps its definition").toEqual(shape(oldest(def("booth-quick-spin"))));
+      expect(second.stderr, "and the skip is logged").toContain(`kept its definition: another template is already called "${def("booth-quick-spin").name}"`);
       expect(marker(), "the marker is written").toBeTruthy();
 
-      // ONCE: a row put back to its first definition after the rename ran is
-      // not moved by the next boot.
-      write(db => db.prepare("UPDATE event_templates SET name=?, description=?, settings=? WHERE builtin_key='program-30d'")
-        .run(def("program-30d").previous.name, def("program-30d").previous.description, JSON.stringify(def("program-30d").previous.settings)), dbFile);
+      // ONCE: a row put back to its first definition after the pass ran is not
+      // moved by the next boot.
+      write(db => put(db, "program-30d", oldest(def("program-30d"))), dbFile);
       boot("third boot");
-      expect(byKey()["program-30d"], "the rename does not run twice").toEqual(previous(def("program-30d")));
+      expect(byKey()["program-30d"], "the redefinition does not run twice").toEqual(shape(oldest(def("program-30d"))));
     } finally { fs.rmSync(dir, { recursive: true, force: true }); }
   });
 });

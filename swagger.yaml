@@ -20,7 +20,7 @@ info:
     - Each operation's `security` is the authority on what it needs. Most require a signed-in session (`sessionAuth`) and, when they change state, a CSRF token as well. The public sign-in and sign-up operations need only the CSRF token, which is bound to the anonymous session cookie GET /api/csrf-token minted, so that cookie must be sent back with it. No GET checks a CSRF token. A few public operations need neither (`security: []`).
 
     - The built-in superadmin password is auto-generated on each server startup and logged to the console. After 10 consecutive failed login attempts **globally** (15-minute sliding window) the password is regenerated and re-logged. The counter is global rather than per-IP, so a distributed brute force can't sit below a per-IP threshold and never trip rotation. A successful login resets the counter. A 10-minute global rotation cooldown caps rotations at six per hour so sustained attacks can't keep the operator chasing a new password.
-  version: 9.4.3
+  version: 9.5.0
   contact:
     name: Hack Arena
 
@@ -7618,6 +7618,50 @@ paths:
               schema: { $ref: '#/components/schemas/ForbiddenWithCompetitorLock' }
         "415": { $ref: '#/components/responses/UnsupportedMediaType' }
 
+  /api/admin/tasks/suggestions:
+    get:
+      tags: [Admin - Challenges]
+      summary: Bank questions to suggest for a new event
+      security: [{ sessionAuth: [] }]
+      description: >-
+        The pool the create form's suggested questions are picked from: bank
+        questions the caller may see that an event of this type can hold
+        (published, visible, not qualifying, not locked unless the caller is a
+        superadmin, and fit for the type: a Booth Event takes no file answers and
+        no question tagged `needs:`). Ordered easy, medium, hard, then title; the
+        form picks one per topic. At most 200.
+      parameters:
+        - name: kind
+          in: query
+          required: true
+          schema: { type: string, enum: [booth, tournament, program] }
+          description: The type of the event being created.
+      responses:
+        default: { $ref: '#/components/responses/UnexpectedError' }
+        "500": { $ref: '#/components/responses/InternalError' }
+        "429": { $ref: '#/components/responses/TooManyRequests' }
+        "401": { $ref: '#/components/responses/Unauthorized' }
+        "403": { $ref: '#/components/responses/Forbidden' }
+        "400": { description: "`kind_required`: no known event type was named; or a repeated query parameter (`query_param_repeated` — see the QueryParamRepeated response)." }
+        "200":
+          description: The suggested questions' pool.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [questions]
+                properties:
+                  questions:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, title, difficulty, topic_id, topic]
+                      properties:
+                        id: { type: string }
+                        title: { type: string }
+                        difficulty: { type: string, enum: [easy, medium, hard] }
+                        topic_id: { type: string, nullable: true }
+                        topic: { type: string, nullable: true }
   /api/admin/tasks:
     get:
       tags: [Admin - Challenges]

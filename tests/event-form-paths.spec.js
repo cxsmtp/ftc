@@ -84,7 +84,10 @@ test.describe("A template create whose settings save is refused", () => {
     // "Staff can compete" on an event holding an UNSEALED challenge: the spawn
     // makes the event, and the PUT applying this form is refused with a list.
     await form.locator("#comp-staff-compete").check();
-    await expect(form.locator("#comp-add-qualifying"), "PRECONDITION: a Competition's qualifying seed is off").not.toBeChecked();
+    // A template create ticks the qualifying questions; staff compete refuses
+    // them, so this test (about the PUT's refusal) unticks them.
+    await expect(form.locator("#comp-add-qualifying"), "PRECONDITION: a template create ticks the qualifying questions").toBeChecked();
+    await form.locator("#comp-add-qualifying").uncheck();
 
     const seen = { spawn: 0, put: 0, assign: [], cxone: 0 };
     page.on("request", (r) => {
@@ -224,6 +227,11 @@ test.describe("An event create whose answer is lost after it landed", () => {
     await form.locator("#comp-name").fill(evName);
     await form.locator("#comp-date").fill(dateIn(3));
     await form.locator("#comp-attempt-cap").fill("3");
+    // This template holds no question, so the form suggests some from the bank;
+    // none is wanted here (the test is about the settings save).
+    await expect(form.locator("#comp-suggest"), "PRECONDITION: suggestions are offered").toHaveCount(1);
+    await expect(form.locator("#comp-suggest")).not.toContainText("Finding questions", { timeout: 10000 });
+    for (const box of await form.locator("#comp-suggest-list input[data-suggest-id]").all()) await box.uncheck();
     await openCompAdvanced(page);
     const group = `grp-${Date.now().toString(36)}`;
     await form.locator("#comp-cxone-group").fill(group);
@@ -247,7 +255,7 @@ test.describe("An event create whose answer is lost after it landed", () => {
     expect(net.spawn, "nothing spawned twice").toBe(1);
     expect(net.sent, "the settings were not sent again: the event already held them").toBe(1);
     expect(net.answered, "so no save was answered at all, and none refused as a conflict").toEqual([]);
-    expect(net.assign || [], "the form assigns no question (the event's one door is + Add from bank)").toEqual([]);
+    expect(net.assign || [], "the form assigns no unticked suggestion, on either press").toEqual([]);
     expect(net.cxone, "the Checkmarx One group is saved once").toBe(1);
     expect(dbGet("SELECT attempt_cap a, cxone_group_name g FROM competitions WHERE id=?", id)).toEqual({ a: 3, g: group });
     expect(eventsNamed(evName), "one event, the one the first press made").toEqual([id]);

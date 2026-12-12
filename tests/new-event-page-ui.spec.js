@@ -15,6 +15,7 @@ const { test, expect } = require("./isolated-test");
 const { adminLogin, loginViaApi } = require("./ui-admin-helpers");
 const { apiLogin, PARTICIPANT_PASS, BASE, TEST_DB_PATH } = require("./helpers");
 const { makeTask, makeParticipant, makeCompetition, grantEventAdmin } = require("./event-admin-helpers");
+const { BUILTIN_TEMPLATES } = require("../lib/event-template-builtins");
 
 test.use({ baseURL: BASE });
 
@@ -74,7 +75,8 @@ test.describe("New event — one place, one form", () => {
     await expect(form.locator("#comp-form-from")).toContainText(tplName);
     await expect(form.locator("#comp-form-from")).toContainText("1 question");
     await expect(form.locator('input[name="comp-kind-seg"][value="tournament"]')).toBeChecked();
-    await expect(form.locator("#comp-name")).toHaveValue(tplName);
+    // A template names the setup, not the event (template cleanup, 11 Dec 2026).
+    await expect(form.locator("#comp-name"), "the name is left for the event").toHaveValue("");
     await expect(form.locator("#comp-attempt-cap")).toHaveValue("4");
     await expect(form.locator("#comp-reveal-answers")).toBeChecked();
     await expect(form.locator("#comp-dur-h")).toHaveValue("1");
@@ -198,13 +200,13 @@ test.describe("New event — one place, one form", () => {
     await expect(page.locator("#comp-form-overlay"), "never the full form").toHaveCount(0);
     // The booth's recommended setup adds the qualifying questions unless unticked.
     await expect(page.locator("#tpl-spin-qualifying"), "the qualifying questions come ticked").toBeChecked();
-    await expect(page.locator("#tpl-spin"), "and it runs a full day").toContainText("Runs for 8 h");
+    await expect(page.locator("#tpl-spin"), "and it runs a seven-hour day").toContainText("Runs for 7 h");
     const evName = uniq("EA booth day");
     await page.locator("#tpl-spin-name").fill(evName);
     await page.locator("#tpl-spin .tpl-spin-go").click();
     await expect(page.locator("#tpl-spin"), "the quick start closes once made").toBeHidden({ timeout: 15000 });
     const made = dbRead((db) => db.prepare("SELECT id, event_kind, duration_minutes FROM competitions WHERE name=?").get(evName));
-    expect(made, "the event exists").toMatchObject({ event_kind: "booth", duration_minutes: 480 });
+    expect(made, "the event exists").toMatchObject({ event_kind: "booth", duration_minutes: 420 });
     expect(qualifyingKeysOf(made.id).length, "with the four qualifying questions").toBe(4);
   });
 
@@ -324,7 +326,7 @@ test.describe("New event — one card per type", () => {
         const shown = ((await btn.textContent()) || "").trim();
         expect(await btn.getAttribute("aria-label"), `${b.event_kind}: "${shown}" is named from its words first`).toMatch(new RegExp(`^${shown}\\b`));
       }
-      await expect(card, `${b.event_kind}: the card names its recommended setup`).toContainText(b.name);
+      await expect(card, `${b.event_kind}: the card describes its recommended setup`).toContainText(b.description);
       // ...and the built-in is not listed a second time below.
       await expect(rowFor(page, b.name), `${b.event_kind}: the built-in is not in Your templates`).toHaveCount(0);
     }
@@ -335,16 +337,16 @@ test.describe("New event — one card per type", () => {
     await expect(page.locator("#tpl-list-count")).toHaveText(`${listed} template${listed === 1 ? "" : "s"}`);
   });
 
-  test("the booth's recommended setup opens the form for a full day with the qualifying questions ticked, and saving adds them", async ({ page }) => {
+  test("the booth's recommended setup opens the form for a seven-hour day with the qualifying questions ticked, and saving adds them", async ({ page }) => {
     test.setTimeout(120_000);
     await adminLogin(page);
     await openNewEvent(page);
     await page.locator('#tpl-kind-cards .tpl-kind[data-kind="booth"] button[data-action="tpl-pick"]').click();
     const form = page.locator("#comp-form-overlay");
     await expect(form).toBeVisible({ timeout: 10000 });
-    await expect(form.locator("#comp-form-from")).toContainText("Booth day (8 hours)");
+    await expect(form.locator("#comp-form-from")).toContainText("Booth Event (one day)");
     await expect(form.locator('input[name="comp-kind-seg"][value="booth"]')).toBeChecked();
-    await expect(form.locator("#comp-dur-h")).toHaveValue("8");
+    await expect(form.locator("#comp-dur-h")).toHaveValue("7");
     await expect(form.locator("#comp-add-qualifying"), "the qualifying questions come ticked").toBeChecked();
 
     const evName = uniq("Booth day");
@@ -359,7 +361,7 @@ test.describe("New event — one card per type", () => {
     await expect(form).toHaveCount(0, { timeout: 15000 });
     await expect.poll(() => spawnReq && spawnReq.add_qualifying, { timeout: 10000, message: "the spawn asks for the qualifying questions" }).toBe(true);
     const made = dbRead((db) => db.prepare("SELECT id, event_kind, duration_minutes, self_enroll_enabled FROM competitions WHERE name=?").get(evName));
-    expect(made, "the event exists").toMatchObject({ event_kind: "booth", duration_minutes: 480, self_enroll_enabled: 1 });
+    expect(made, "the event exists").toMatchObject({ event_kind: "booth", duration_minutes: 420, self_enroll_enabled: 1 });
     expect(qualifyingKeysOf(made.id), "the four qualifying questions came with it")
       .toEqual(["qualifying:developers", "qualifying:evaluating", "qualifying:follow_up", "qualifying:scanner"]);
   });
@@ -375,11 +377,12 @@ test.describe("New event — one card per type", () => {
     await expect(card.locator('button[data-action="new-event-start"]'), "Start blank stays").toHaveCount(1);
     await expect(card.locator('button[data-action="tpl-pick"]'), "no recommended setup to offer").toHaveCount(0);
     await expect(card.locator(".tpl-kind-more"), "nor its menu").toHaveCount(0);
+    await expect(card.locator(".tpl-kind-bullets li"), "the type's three lines describe it instead").toHaveCount(3);
     await expect(page.locator('#tpl-kind-cards .tpl-kind[data-kind="booth"] button[data-action="tpl-pick"]'), "CONTROL: the other types keep theirs").toHaveCount(1);
     const restore = page.locator('#tpl-deleted [data-action="tpl-restore-builtins"]');
     await expect(restore).toBeVisible({ timeout: 10000 });
     await restore.click();
     await expect(card.locator('button[data-action="tpl-pick"]'), "the recommended setup is back").toHaveCount(1, { timeout: 10000 });
-    await expect(card).toContainText("Learning program (30 days)");
+    await expect(card).toContainText(BUILTIN_TEMPLATES.find(b => b.key === "program-30d").description);
   });
 });

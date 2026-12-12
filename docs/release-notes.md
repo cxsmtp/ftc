@@ -6,6 +6,14 @@ differently and what visible breakage was fixed. A version that changed nothing
 you or a participant would notice is not listed, so the version in the header
 is sometimes newer than the top entry.
 
+## 9.5.0 — 11 December 2026
+
+### New and changed
+
+- **One Create button per event type.** For organisers: each card on New event now has one Create button, with Start blank beside it as a quieter choice, and one line saying what Create makes.
+- **The ready-made setups are a one-day event.** For organisers: the Booth Event and Competition setups run for 7 hours and the Program for 30 days, starting at 08:30 unless you change it.
+- **New events come with questions.** For organisers: creating from a ready-made setup ticks the qualifying questions and suggests four bank questions, one per topic from easy to hard, each one you can untick or swap.
+
 ## 9.4.3 — 11 December 2026
 
 ### New and changed

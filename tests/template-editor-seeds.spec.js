@@ -248,7 +248,7 @@ test.describe("The New event page", () => {
   // A type card holds two starts, so the card itself is no button and no
   // click target (which start would a press on its picture mean?): its
   // controls are the two buttons in its foot, each named from its own words.
-  test("a type card is no button: its controls are Recommended setup and Start blank, never a button holding a list", async ({ page }) => {
+  test("a type card is no button: its controls are Create and Start blank, never a button holding a list", async ({ page }) => {
     await adminLogin(page);
     await openTemplates(page);
     const cards = page.locator("#tpl-kind-cards .tpl-kind");
@@ -258,12 +258,12 @@ test.describe("The New event page", () => {
       expect(await card.evaluate(el => el.tagName), "the card is not a button").toBe("DIV");
       expect(await card.getAttribute("data-action"), "nor a click target").toBeNull();
       const btns = card.locator(".tpl-kind-actions button");
-      await expect(btns).toHaveText(["Recommended setup", "Start blank"]);
+      await expect(btns).toHaveText(["Create", "Start blank"]);
       for (let j = 0; j < 2; j++) {
         const label = (await btns.nth(j).textContent()).trim();
         expect(await btns.nth(j).getAttribute("aria-label"), "the name opens with the words the button shows").toMatch(new RegExp(`^${label}\\b`));
       }
-      await expect(card.locator(".tpl-kind-bullets li"), "CONTROL: the three lines are still on the card").toHaveCount(3);
+      await expect(card.locator(".tpl-kind-rec-about"), "CONTROL: the setup's one line is still on the card").toHaveCount(1);
     }
     await expect(page.locator("#tpl-kind-cards button ul"), "no list inside a button").toHaveCount(0);
     // A press on the card's picture starts nothing.
@@ -278,10 +278,10 @@ test.describe("The New event page", () => {
     await expect(page.locator("#comp-form-from"), "a blank start names no template").toHaveCount(0);
     await page.locator('#comp-form-overlay [data-action="overlay-close"]').click();
     await expect(page.locator("#comp-form-overlay")).toHaveCount(0, { timeout: 10000 });
-    // ...and Recommended setup opens it seeded from the type's built-in.
+    // ...and Create opens it seeded from the type's built-in (its recommended setup).
     await page.locator('#tpl-kind-cards .tpl-kind[data-kind="booth"] button[data-action="tpl-pick"]').click();
     await expect(page.locator('#comp-form-overlay input[name="comp-kind-seg"][value="booth"]')).toBeChecked({ timeout: 10000 });
-    await expect(page.locator("#comp-form-from")).toContainText("Booth day (8 hours)");
+    await expect(page.locator("#comp-form-from")).toContainText("Booth Event (one day)");
   });
 
   test("a template row, live or recently deleted, is never captioned with its stored kind value", async ({ page }) => {
@@ -342,7 +342,7 @@ test.describe("The New event page", () => {
 });
 
 test.describe("Quick spin — an event admin's door", () => {
-  test("offers Add the qualifying questions, seeded by the kind, and a Booth Event gets them", async ({ page }) => {
+  test("offers Add the qualifying questions ticked on every kind, opens at 08:30 with no name, and a Booth Event gets them", async ({ page }) => {
     const { api: sa, csrf } = await apiLogin("superadmin");
     let ea, boothTpl, compTpl;
     try {
@@ -366,13 +366,20 @@ test.describe("Quick spin — an event admin's door", () => {
       await page.locator("#tpl-list .tpl-row").filter({ has: page.locator("button.card-open", { hasText: t.name }) }).locator("button.card-open").click();
       await expect(page.locator("#tpl-spin")).toBeVisible({ timeout: 10000 });
     };
-    // CONTROL first: a Competition's seed is off.
+    // Ticked on every kind (template cleanup, 11 Dec 2026), a Competition's
+    // whose own create seed is off included.
     await pick(compTpl);
     await expect(page.locator("#tpl-spin-qualifying"), "offered on every kind").toHaveCount(1);
-    await expect(page.locator("#tpl-spin-qualifying"), "a Competition's seed is off").not.toBeChecked();
+    await expect(page.locator("#tpl-spin-qualifying"), "ticked on a Competition").toBeChecked();
     await page.locator('[data-action="tpl-spin-close"]').click();
     await pick(boothTpl);
-    await expect(page.locator("#tpl-spin-qualifying"), "a Booth Event's seed is on").toBeChecked();
+    await expect(page.locator("#tpl-spin-qualifying"), "and on a Booth Event").toBeChecked();
+    // No name (the template's names the setup) and the next 08:30.
+    await expect(page.locator("#tpl-spin-name"), "the name is left for the event").toHaveValue("");
+    await expect(page.locator("#tpl-spin-time"), "it opens at 08:30").toHaveValue("08:30");
+    await page.locator("#tpl-spin-form .tpl-spin-go").click();
+    await expect(page.locator("#tpl-spin-err"), "a name is asked for").toContainText("Give the event a name");
+    await page.locator("#tpl-spin-name").fill(uniq("QS booth"));
     // "Opens now": the date and time give way, and the event opens in a minute
     // (a new event must start in the future) rather than at the default slot.
     await expect(page.locator("#tpl-spin .tpl-spin-when"), "PRECONDITION: a date and time are offered").toBeVisible();

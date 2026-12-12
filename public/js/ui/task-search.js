@@ -80,3 +80,67 @@ export function taskMatchesQuery(t, q, extra) {
   return terms.every(term => fields.some(f => f.includes(term)));
 }
 
+
+// ── THE CREATE FORM'S SUGGESTED QUESTIONS (template cleanup, 11 Dec 2026) ────
+//
+// The recommended setup offers `n` bank questions picked from the pool the
+// server answers (`GET /api/admin/tasks/suggestions`: already fit for the event
+// type and ordered easy, medium, hard, then title). One per topic where the
+// bank allows it, spread from easy to hard; a question with no topic counts as
+// a topic of its own. Pure: the form and its lock both call these.
+const _SUGGEST_LEVELS = ['easy', 'medium', 'hard'];
+const _suggestTopicKey = (q) => (q && q.topic_id) ? 't:' + q.topic_id : 'q:' + (q && q.id);
+const _suggestLevel = (q) => { const i = _SUGGEST_LEVELS.indexOf(q && q.difficulty); return i < 0 ? _SUGGEST_LEVELS.length : i; };
+
+/** The difficulty each of `n` places aims for, easy first and hard last. */
+export function suggestTargets(n) {
+  if (n <= 0) return [];
+  if (n === 1) return ['medium'];
+  return Array.from({ length: n }, (_, i) => _SUGGEST_LEVELS[Math.round(i * (_SUGGEST_LEVELS.length - 1) / (n - 1))]);
+}
+
+/** Pick `n` questions from `pool`: distinct topics first, then any; returned easy to hard. */
+export function pickSuggested(pool, n = 4) {
+  const list = Array.isArray(pool) ? pool.filter(q => q && q.id) : [];
+  const chosen = [];
+  const used = new Set();
+  const taken = new Set();
+  const take = (q) => { chosen.push(q); taken.add(q.id); used.add(_suggestTopicKey(q)); };
+  // Each place takes the question nearest its difficulty whose topic is not yet
+  // used; a bank without enough topics then fills the rest by difficulty alone.
+  for (const want of suggestTargets(Math.min(n, list.length))) {
+    const w = _SUGGEST_LEVELS.indexOf(want);
+    let best = null;
+    for (const q of list) {
+      if (taken.has(q.id) || used.has(_suggestTopicKey(q))) continue;
+      if (!best || Math.abs(_suggestLevel(q) - w) < Math.abs(_suggestLevel(best) - w)) best = q;
+    }
+    if (best) take(best);
+  }
+  for (const q of list) { if (chosen.length >= Math.min(n, list.length)) break; if (!taken.has(q.id)) take(q); }
+  return chosen.sort((a, b) => _suggestLevel(a) - _suggestLevel(b) || list.indexOf(a) - list.indexOf(b));
+}
+
+/**
+ * The question that replaces `chosen[index]` on a Swap: the next one in the
+ * pool after it (wrapping) that is not already chosen, preferring one of the
+ * same difficulty whose topic no other chosen question has. Null when the pool
+ * holds nothing else.
+ */
+export function swapSuggested(pool, chosen, index) {
+  const list = Array.isArray(pool) ? pool.filter(q => q && q.id) : [];
+  const cur = chosen[index];
+  if (!cur) return null;
+  const takenIds = new Set(chosen.map(q => q.id));
+  const otherTopics = new Set(chosen.filter((_, i) => i !== index).map(_suggestTopicKey));
+  const start = Math.max(0, list.findIndex(q => q.id === cur.id));
+  const order = list.slice(start + 1).concat(list.slice(0, start + 1)).filter(q => !takenIds.has(q.id));
+  const tests = [
+    q => q.difficulty === cur.difficulty && !otherTopics.has(_suggestTopicKey(q)),
+    q => !otherTopics.has(_suggestTopicKey(q)),
+    q => q.difficulty === cur.difficulty,
+    () => true,
+  ];
+  for (const t of tests) { const hit = order.find(t); if (hit) return hit; }
+  return null;
+}

@@ -83,11 +83,15 @@ const ROOT = path.join(__dirname, "..");
 // sessions, owner decision 10 Dec 2026: measured +2843 B gzip and +2615 B
 // brotli over its base, the template editor's Sessions section and "Asked in"
 // boxes, the event form adopting a template's spawned sessions, the save and
-// clone messages; plus rounding).
+// clone messages; plus rounding); then gzip 382240 -> 384117 and brotli
+// 334950 -> 336763 (the template cleanup, owner's brief 11 Dec 2026: measured
+// +1877 B gzip and +1813 B brotli over its base, the create form's Questions
+// section with its suggested bank questions and Swap, the next-08:30 start and
+// the simpler type cards).
 const AT_RULING = {
   stylesheet: { gzip: 57673, br: 53783 },
   page: { gzip: 35569, br: 33165 },
-  script: { gzip: 382240, br: 334950 },
+  script: { gzip: 384117, br: 336763 },
 };
 const BUDGET = Object.fromEntries(Object.entries(AT_RULING).map(([k, v]) =>
   [k, { gzip: Math.ceil(v.gzip * 1.05), br: Math.ceil(v.br * 1.05) }]));

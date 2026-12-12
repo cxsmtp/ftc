@@ -366,9 +366,10 @@ teams, so an event admin adds people one at a time.
 
 ![The Team & reports section of an event](../screenshots/admin/70-workspace-team-reports.png)
 
-**Qualifying questions.** A Booth Event gets four by default, from the
-**Add the qualifying questions** tick when you create it, from a template too
-(off for the other types, but available; an event where staff compete asks none,
+**Qualifying questions.** A new event gets four from the **Add the qualifying
+questions** tick when you create it: ticked on a create from a recommended
+setup or a template, and on a blank create ticked for a Booth Event (off for
+the other types, but available; an event where staff compete asks none,
 because it holds sealed questions only and a qualifying question can never be
 sealed): team size, current scanner, evaluation timeline, and
 whether they want a follow-up. They are ordinary questions you can edit or remove
@@ -720,33 +721,41 @@ On a phone the sidebar becomes a section bar at the top of the page, the event's
 sections are behind the **Section** button, every table becomes a list of cards,
 and nothing scrolls sideways.
 
-### New event: a recommended setup, blank, or a template
+### New event: Create, Start blank, or a template
 
 Every event starts on one page: **New event** (in the sidebar, or **+ New
 Event** on the Events page). Under **Choose a type** there is one card per event
-type, each with two buttons: **Recommended setup** starts from that type's
-recommended setup (named on the card), and **Start blank** starts empty. Under
-**Your templates** are the templates your organisers saved. Whichever you pick,
-you get the same create form (see [Creating an event](#creating-an-event)).
+type, saying in one line what its recommended setup makes. **Create** starts
+from that setup; the smaller **Start blank** starts empty. Under **Your
+templates** are the templates your organisers saved. Whichever you pick, you get
+the same create form (see [Creating an event](#creating-an-event)).
 
-The recommended setups come with the platform and carry no questions: add those
-to the event you create:
+The recommended setups come with the platform:
 
-- **Booth day (8 hours)** — a Booth Event for a full conference day, where
-  visitors join by QR code or a short code and play on their phones. **Add the
-  qualifying questions** comes ticked, as for every new Booth Event; you can add
-  more questions, and questions of your own, after you create it.
-- **Competition (several sessions)** — a ranked two-hour Competition that you
-  can run once or in several sessions.
-- **Learning program (30 days)** — a self-paced Program open for 30 days, where
-  everyone who finishes every question earns a completion certificate.
+- **Booth Event (one day)** — a 7-hour day at a stand, where visitors join by QR
+  code or a short code and play on their phones.
+- **Competition (one day)** — a ranked 7-hour day for invited participants. Add
+  sessions on the form if you run it more than once.
+- **Program (30 days)** — self-paced and open for 30 days, where everyone who
+  finishes with a passing grade earns a certificate.
+
+**Create** opens the form starting at **08:30** (today if that is still ahead,
+otherwise tomorrow) in the time zone shown, with the name left for you to fill
+in. Its **Questions** section comes with **Add the qualifying questions** ticked
+and four questions suggested from the **Question bank**: one per topic, from
+easy to hard, chosen from the questions that type of event can hold. Untick any
+you do not want, or press **Swap** to replace one with another from the bank.
+The ticked ones are added when the event is created; you can add more, or
+questions of your own, from the event's **Questions** section afterwards.
+**Start blank** opens the form starting now, with no questions suggested.
 
 If a type's recommended setup is missing, its card offers **Start blank** only,
 and **Restore built-in templates** at the bottom of the page brings it back.
 
-Picking a **recommended setup** or a **template** opens that form already filled in from it: its type,
+Picking **Create** or a **template** opens that form already filled in from it: its type,
 duration, attempts, answers, sign-up fields and the rest, with a note naming the
-template and how many questions come with it. Change anything you like, then
+template and how many questions come with it (a template that brings its own
+questions gets no suggestions). Change anything you like, then
 **Create event**: the event is made with the template's questions, tags and
 join-link settings, your changes are applied on top, and it opens in its
 workspace, ready to share. A Competition template's sessions come as the form's
@@ -768,9 +777,10 @@ changed the event in the meantime it stops and says so rather than overwrite
 their change.
 
 An **event admin** cannot start an event from scratch, so their type cards offer
-**Recommended setup** only, beside the templates; picking one opens the **Quick spin** panel, which asks just for an
-**Event name**, a **Date** and the time it **Opens** (or tick **Opens now**),
-with **Add the qualifying questions** (ticked for a Booth Event). A start inside
+**Create** only, beside the templates; picking one opens the **Quick spin** panel, which asks just for an
+**Event name**, a **Date** and the time it **Opens** (08:30 unless changed, or
+tick **Opens now**), with **Add the qualifying questions** ticked. They add
+questions from the bank in the event's workspace. A start inside
 the hour the clocks skip when they go forward is refused, as the event form
 refuses it.
 
@@ -976,8 +986,8 @@ refused with a message rather than handing out a preview in its place.
 ### Creating an event
 
 Click **+ New Event** (or **New event** in the sidebar). The **New event** page
-offers one card per type, each with its **Recommended setup** and **Start
-blank**, and below them your templates; whichever you pick opens **one form**
+offers one card per type, each with **Create** (its recommended setup) and
+**Start blank**, and below them your templates; whichever you pick opens **one form**
 that holds everything about the event.
 
 #### Pick a starting point
@@ -1019,20 +1029,24 @@ does not ask again. **Change type** opens the choice under it (with the
 confirmations described below), and is not offered once the type can no longer
 change. The settings most events never change are folded into **Advanced
 settings**, on an edit as on a create: team leaderboard, staff can compete,
-time on platform, dry run, the sign-up form, late entries, the venue network,
-the qualifying questions and Checkmarx One. Folded or not, its heading line says
+time on platform, dry run, the sign-up form, late entries, the venue network
+and Checkmarx One. Folded or not, its heading line says
 whether Checkmarx One accounts will be created (**Checkmarx One accounts: on**
 or **off**, following the box and the type you picked), and the **Create**
 confirmation says it again. A **Booth Event never creates Checkmarx One
 accounts** — its walk-ups never use the product — so its form has no Checkmarx
 One section at all. Every setting
 that is not obvious has a **?** beside it that explains it.
-**Create event** makes it. The form picks no questions: a blank event gets them
-afterwards from its **Questions** section (**+ Add from bank**), and an event made
-from a template gets the template's questions with it.
+**Create event** makes it.
 
-**Add the qualifying questions** (under Advanced settings) is offered on every
-create, from a template too, ticked by default for a Booth Event. It cannot be
+**Questions**, in plain view on every create, holds **Add the qualifying
+questions**: ticked on a create from a recommended setup or a template, and on a
+blank one ticked by default for a Booth Event. A create from a setup that brings
+no questions of its own also suggests four from the Question bank, one per topic
+from easy to hard (untick any, or **Swap** it for another); the ticked ones are
+added once the event is made. A blank event gets its questions afterwards from
+its **Questions** section (**+ Add from bank**), and an event made from a
+template that holds questions gets those with it. The qualifying box cannot be
 combined with **Staff can compete**, whose events hold sealed questions only:
 a qualifying question (an **Any answer** question) can never be sealed, so such
 an event asks none.
