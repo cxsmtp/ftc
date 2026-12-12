@@ -243,8 +243,9 @@ function _freeGib(dir) {
 }
 // The facts the page and the troubleshooting report share. `full` adds what only
 // a superadmin is shown (the database's size, the Node version, the start time,
-// the newest backup's size).
-function _systemHealthBody(full) {
+// the newest backup's size); `bk` is the backups folder's answer, read by the
+// caller (sized only for a superadmin).
+function _systemHealthBody(full, bk) {
   const h = typeof healthState === "function" ? healthState() : {};
   const smtp = smtpHealthy();
   const body = {
@@ -263,9 +264,6 @@ function _systemHealthBody(full) {
     // The self-healing watchdog (lib/watchdog.js): each check's state in words.
     watchdog: typeof watchdogStatus === "function" ? watchdogStatus() : null,
   };
-  // The size walk is a superadmin's alone (only they are shown it), and the
-  // folder's answer is kept a minute (lib/backup-status.js backupStatusCached).
-  const bk = backupStatusCached(undefined, { withSize: !!full });
   body.backups = bk.visible
     ? { visible: true, count: bk.count, newest_at: bk.newest_at, newest_complete: bk.newest_complete }
     : { visible: false, reason: bk.reason };
@@ -287,7 +285,10 @@ function _systemHealthBody(full) {
   return body;
 }
 app.get("/api/admin/system-health", requireAdmin, systemHealthLimit, (req, res) => {
-  const body = _systemHealthBody(!!req.session.isSuperAdmin);
+  // The size walk is a superadmin's alone (only they are shown it), and the
+  // folder's answer is kept a minute (lib/backup-status.js backupStatusCached).
+  const bk = backupStatusCached(undefined, { withSize: !!req.session.isSuperAdmin });
+  const body = _systemHealthBody(!!req.session.isSuperAdmin, bk);
   res.set("Cache-Control", "no-store");
   res.json(body);
 });
@@ -331,7 +332,8 @@ app.post("/api/admin/restart", requireAdmin, requirePermission("ops.recovery"), 
 // Recorded as an orphaned data_exported event, as every export is.
 app.get("/api/admin/troubleshooting-report", requireAdmin, requirePermission("ops.recovery"), systemHealthLimit, (req, res) => {
   const now = new Date();
-  const hb = _systemHealthBody(true);
+  // The report is a superadmin's (ops.recovery): the full facts, the backup sized.
+  const hb = _systemHealthBody(true, backupStatusCached(undefined, { withSize: true }));
   const counts = {};
   try {
     counts.accounts = db.prepare("SELECT COUNT(*) AS n FROM users").get().n;
