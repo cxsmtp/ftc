@@ -244,6 +244,9 @@ export const AUDIT_ACTIVITY_LABELS = Object.freeze({
   version_created: "Version saved",
   visibility: "Question shown or hidden",
   visibility_toggled: "Shown or hidden",
+  watchdog_problem: "Watchdog: needs attention",
+  watchdog_recovered: "Watchdog: working again",
+  watchdog_repaired: "Watchdog: fixed itself",
 });
 
 /** The plain wording for an event_type; an unknown key reads as itself with its

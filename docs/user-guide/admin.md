@@ -4816,8 +4816,9 @@ the **mail server** email goes through (read-only: only a superadmin can change
 it; with none set, email is off and a banner on the panel says so until a
 superadmin sets one), the **event history retention**, the open **blocked-address alerts**, the
 **CxOne API audit** (every call the platform made to Checkmarx One, with its
-outcome), **About & health** (what is running and how the server is, without the
-details only a superadmin sees, and the newest release notes), the [staff
+outcome), **About & health** (what is running and how the server is, including the
+watchdog's checks, without the details only a superadmin sees, and the newest
+release notes), the [staff
 teams](#staff-teams), which you may also change, and, read-only, the domains
 event team reports may go to; everything else on it is
 for superadmins and is not shown to you. Each card shows to whoever may use it,

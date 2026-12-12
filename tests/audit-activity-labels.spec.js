@@ -71,6 +71,8 @@ const DYNAMIC_SITES = [
   "lib/cxone-withdraw.js|recordOrphanedAuditEvent|eventType",
   "routes/badge.js|recordCompetitionEvent|kind",
   "server.js|recordCompetitionEvent|evType",
+  // The watchdog's writer: its types are lib/watchdog.js's `_emit("…")` calls.
+  "server.js|recordOrphanedAuditEvent|type",
   "server.js|recordTimeslotEvent|evType",
   "server.js|recordUserEvent|evType",
 ];
@@ -102,6 +104,7 @@ function emittedTypes() {
       if (map) for (const x of map[1].matchAll(/:\s*"([a-z_]+)"/g)) types.add(x[1]);
     }
     if (rel === "lib/cxone-withdraw.js") for (const x of src.matchAll(/_emit\(\s*\w+\s*,\s*"([a-z_]+)"/g)) types.add(x[1]);
+    if (rel === "lib/watchdog.js") for (const x of src.matchAll(/_emit\(\s*"([a-z_]+)"/g)) types.add(x[1]);
     // The badge downloads: the type is the FOURTH argument, by position (a call
     // may add the details it alone knows after it, as the email link's `via`).
     if (rel === "routes/badge.js") for (const x of src.matchAll(/\b_recordBadgeDownload\s*\(/g)) {
@@ -161,7 +164,7 @@ test.describe("Audit — activity wording", () => {
     const { types, dynamic } = emittedTypes();
     expect(types.size, "anti-vacuity: the scan finds the writers' types").toBeGreaterThan(140);
     for (const k of ["data_exported", "superadmin_login_success", "submission_wrong", "hint_revealed",
-      "sealed_answer_revealed", "cxone_realm_account_withdrawn", "badge_image_downloaded", "badge_certificate_downloaded", "badge_shared"]) {
+      "sealed_answer_revealed", "cxone_realm_account_withdrawn", "badge_image_downloaded", "badge_certificate_downloaded", "badge_shared", "watchdog_problem"]) {
       expect(types.has(k), `anti-vacuity: the scan reaches "${k}"`).toBe(true);
     }
     expect(dynamic, "every call site whose type is an expression is listed (and its values collected)").toEqual(DYNAMIC_SITES);

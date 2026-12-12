@@ -65,7 +65,7 @@ const CXONE_WITHDRAWAL_ACTION_SCHEMA = {
 module.exports = function register(app, deps = {}) {
 // The instance-health gate (server.js `_instanceInService`), handed to the manual
 // retention purge so its image sweep holds exactly as the daily pass's does.
-const { isHealthy, healthState } = deps;
+const { isHealthy, healthState, watchdogStatus } = deps;
 // v7.7.17 — event-data retention. GET surfaces the configured window + the last
 // purge summary (in-process, resets on restart until the boot sweep runs) so an
 // operator can confirm the policy is active. The daily background purge runs
@@ -253,6 +253,8 @@ app.get("/api/admin/system-health", requireAdmin, systemHealthLimit, (req, res) 
     data_free_gib: _freeGib(DATA_DIR),
     uploads_free_gib: _freeGib(UPLOADS_DIR),
     event_retention_days: EVENT_RETENTION_DAYS,
+    // The self-healing watchdog (lib/watchdog.js): each check's state in words.
+    watchdog: typeof watchdogStatus === "function" ? watchdogStatus() : null,
   };
   // The size walk is a superadmin's alone (only they are shown it), and the
   // folder's answer is kept a minute (lib/backup-status.js backupStatusCached).

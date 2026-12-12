@@ -20,7 +20,7 @@ info:
     - Each operation's `security` is the authority on what it needs. Most require a signed-in session (`sessionAuth`) and, when they change state, a CSRF token as well. The public sign-in and sign-up operations need only the CSRF token, which is bound to the anonymous session cookie GET /api/csrf-token minted, so that cookie must be sent back with it. No GET checks a CSRF token. A few public operations need neither (`security: []`).
 
     - The built-in superadmin password is auto-generated on each server startup and logged to the console. After 10 consecutive failed login attempts **globally** (15-minute sliding window) the password is regenerated and re-logged. The counter is global rather than per-IP, so a distributed brute force can't sit below a per-IP threshold and never trip rotation. A successful login resets the counter. A 10-minute global rotation cooldown caps rotations at six per hour so sustained attacks can't keep the operator chasing a new password.
-  version: 9.5.0
+  version: 9.6.0
   contact:
     name: Hack Arena
 
@@ -18881,6 +18881,30 @@ paths:
                   database_size_mib: { type: number, nullable: true, description: "Superadmin only: the database's size in MiB, one decimal: the main file plus its write-ahead log" }
                   node_version: { type: string, description: "Superadmin only" }
                   started_at: { type: string, format: date-time, description: "Superadmin only: when this server process started" }
+                  watchdog:
+                    type: object
+                    nullable: true
+                    additionalProperties: false
+                    description: "The self-healing watchdog's state (lib/watchdog.js): when it last ran, whether it is paused, and each of its five checks in words. Never a path, address or driver message."
+                    properties:
+                      last_run_at: { type: string, format: date-time, nullable: true, description: "null until the first check (a minute after start; never under NODE_ENV=test)" }
+                      paused: { type: string, nullable: true, enum: [maintenance, null] }
+                      checks:
+                        type: array
+                        maxItems: 5
+                        items:
+                          type: object
+                          additionalProperties: false
+                          required: [check, name, state]
+                          properties:
+                            check: { type: string, enum: [database, mail, disk, queues, errors] }
+                            name: { type: string, maxLength: 40 }
+                            state: { type: string, enum: [ok, skipped, watching, attention, unknown], description: "watching: failed once, checked again next time; attention: failed twice in a row, superadmins emailed" }
+                            skipped: { type: string, enum: [mail_off, held] }
+                            problem: { type: string, maxLength: 300 }
+                            advice: { type: string, maxLength: 300 }
+                            since: { type: string, format: date-time }
+                            repaired_at: { type: string, format: date-time, description: "When a repair last cleared this check" }
         "400": { $ref: '#/components/responses/QueryParamRepeated' }
         "401":
           $ref: '#/components/responses/Unauthorized'

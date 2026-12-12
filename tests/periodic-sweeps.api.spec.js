@@ -323,7 +323,10 @@ test.describe("v8.8.15 — the staging and uploads sweeps run on a timer", () =>
     const checks = {
       "runReminderTick found, with its loop (anti-vacuity)": rem !== "" && loopAt > -1,
       "runLockoutExpiryPass found (anti-vacuity)": lock !== "",
-      "every caller goes through runReminderTick (definition, interval, test hook)": (srv.match(/\brunReminderTick\s*\(/g) || []).length === 3,
+      // The watchdog's queue repair (lib/watchdog.js, wired in server.js) is the
+      // fourth: it calls the pass itself, so it is held by the same gate.
+      "every caller goes through runReminderTick (definition, interval, test hook, watchdog repair)": (srv.match(/\brunReminderTick\s*\(/g) || []).length === 4
+        && /queues:\s*async\s*\(\)\s*=>\s*\{[^}]*\bawait\s+runReminderTick\(\)/.test(srv),
       "every caller goes through runLockoutExpiryPass (definition, interval, test hook)": (srv.match(/\brunLockoutExpiryPass\s*\(/g) || []).length === 3,
       "the reminder hold is asked BEFORE the pass starts, answering held:true":
         /if\s*\(\s*!\s*_instanceInService\(\s*\)\s*\)\s*return\s*\{[^}]*\bheld\s*:\s*true[^}]*\}\s*;\s*_reminderTickRunning\s*=\s*true\s*;/.test(rem),

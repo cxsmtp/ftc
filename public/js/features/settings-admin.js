@@ -854,6 +854,32 @@ function _backupRows(b,su){
   if(su&&'newest_size_mib' in b)rows.push(['Newest backup size',typeof b.newest_size_mib==='number'?`${b.newest_size_exact===false?'At least ':''}${b.newest_size_mib} MiB`:'Could not be read']);
   return rows;
 }
+// The self-healing watchdog (lib/watchdog.js): one row per check, a status
+// chip first, then the server's own words (problem, what to do), never
+// written here. Rows are [label, text, html]: the html, when given, is drawn.
+const _WD_SKIPPED={mail_off:'Not checked: email is off',held:'Not checked: the server is out of service'};
+function _wdChip(cls,word){ return `<span class="badge wd-chip ${cls}">${esc(word)}</span>`; }
+function _watchdogRows(w){
+  if(!w)return [['Status','Not available on this server']];
+  const rows=[['Last check',w.paused==='maintenance'?'Paused: maintenance mode is on'
+    :w.last_run_at?fmtDt(w.last_run_at,'long'):'Not run yet (the first check runs a minute after the server starts)']];
+  for(const c of Array.isArray(w.checks)?w.checks:[]){
+    const label=String(c.name||c.check);
+    if(c.state==='ok'){
+      const fixed=c.repaired_at?` <span class="wd-line wd-note">Fixed itself ${esc(fmtDt(c.repaired_at,'long'))}</span>`:'';
+      rows.push([label,'',`${_wdChip('green','OK')}${fixed}`]);
+    }else if(c.state==='skipped'){
+      rows.push([label,_WD_SKIPPED[c.skipped]||'Not checked']);
+    }else if(c.state==='attention'){
+      rows.push([label,'',`${_wdChip('red','Needs attention')} <span class="wd-line">${esc(c.problem)}</span> <span class="wd-line"><strong>What to do:</strong> ${esc(c.advice)}</span>`]);
+    }else if(c.state==='watching'){
+      rows.push([label,'',`${_wdChip('amber','Checking again')} <span class="wd-line">${esc(c.problem)}</span>`]);
+    }else{
+      rows.push([label,'Not checked yet']);
+    }
+  }
+  return rows;
+}
 /** This server: GET /api/admin/system-health (settings.view). */
 export async function loadSystemHealthCard(){
   const body=document.getElementById('system-health-body');
@@ -881,6 +907,7 @@ export async function loadSystemHealthCard(){
       ['Maintenance mode',d.maintenance===true?'On':'Off'],
       ['Mail relay',d.mail_configured===false?'Off: no mail server is set, so no email is sent':`${_yesNo(d.smtp_healthy,'Answering','Not answering')}${d.smtp_checked_at?` (checked ${fmtDt(d.smtp_checked_at,'long')})`:''}`],
     ]],
+    ['Watchdog',_watchdogRows(d.watchdog)],
     ['Storage and backups',[
       ['Data volume',gib(d.data_free_gib)],
       ['Uploads volume',gib(d.uploads_free_gib)],
@@ -888,8 +915,8 @@ export async function loadSystemHealthCard(){
       ['Event history kept',`${Number(d.event_retention_days)||0} days`],
     ]],
   ];
-  setSafeHtml(body,groups.map(([title,rows])=>`<h4 class="settings-facts-title">${esc(title)}</h4><dl class="settings-facts-list">${rows.map(([k,v])=>`<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>`).join('')
-    +'<p class="settings-hint">A server set up with the Podman installer checks daily for a new signed release on its channel and restarts on it, after backing up its database. Certificates are set in the open-source Inter and Noto typefaces (SIL Open Font License 1.1).</p>');
+  setSafeHtml(body,groups.map(([title,rows])=>`<h4 class="settings-facts-title">${esc(title)}</h4><dl class="settings-facts-list">${rows.map(([k,v,html])=>`<div><dt>${esc(k)}</dt><dd>${html!=null?html:esc(v)}</dd></div>`).join('')}</dl>`).join('')
+    +'<p class="settings-hint">The watchdog checks the database, email, disk space, background email and server errors every 5 minutes, fixes what it can, and emails every superadmin when a check needs attention, fixes itself or works again. A server set up with the Podman installer checks daily for a new signed release on its channel and restarts on it, after backing up its database. Certificates are set in the open-source Inter and Noto typefaces (SIL Open Font License 1.1).</p>');
 }
 
 // Release notes: the newest version of docs/release-notes.md, rendered by
@@ -1189,7 +1216,7 @@ export const SETTINGS_HELP_TIPS={
   'settings.retention':'Audit and activity history older than this is deleted by a daily sweep. Submissions, scores and certificates are not affected.',
   'settings.alerts':'When a blocked address could be a busy shared network such as a venue, every superadmin is emailed and an alert opens here until the block lapses or someone dismisses it. An unmistakable scanner is blocked without an alert; every block is recorded in Audit.',
   'settings.cxone-audit':'Every call the platform made to Checkmarx One, newest first: an account set up or linked to an existing one, a set-up refused, deferred or given up, a group grant, and each removal of a deleted participant’s account with its outcome. A row shows only where your role may see that person’s or event’s history.',
-  'settings.health':'What is running (the version, and the commit, build time and release channel a release image was built with) and how the server is: its start-up database checks, the mail relay’s last check, free disk and the backups it can see. Superadmins also see the database and backup sizes, the Node.js version and when the server started.',
+  'settings.health':'What is running (the version, and the commit, build time and release channel a release image was built with) and how the server is: its start-up database checks, the mail relay’s last check, the watchdog’s checks, free disk and the backups it can see. Superadmins also see the database and backup sizes, the Node.js version and when the server started.',
   'settings.release-notes':'What changed in the newest versions, for the people who run events. All release notes opens every version.',
   'settings.breakglass':'The boot-generated password is in the data folder. Changing the username keeps you signed in; the new one is needed from the next sign-in, and the old one then signs nobody in.',
 };

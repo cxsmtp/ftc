@@ -6,6 +6,14 @@ differently and what visible breakage was fixed. A version that changed nothing
 you or a participant would notice is not listed, so the version in the header
 is sometimes newer than the top entry.
 
+## 9.6.0 — 12 December 2026
+
+### New and changed
+
+- **The server watches itself.** For superadmins: every 5 minutes it checks the database, email, disk space, waiting email and server errors, and fixes what it can by itself.
+- **You hear about problems by email.** For superadmins: you are emailed when a check needs attention (with what to do), when it fixed itself and when it works again.
+- **Each check is in About & health.** For admins: Settings → About & health now shows the watchdog's last check and each check's state.
+
 ## 9.5.0 — 11 December 2026
 
 ### New and changed
