@@ -146,6 +146,25 @@ test.describe("v8.13.4 — CI configuration lockstep", () => {
     ).toContain("scs");
   });
 
+  test("(a2) the CI scan signs in with the CX_KEY API key through CX_APIKEY, never client credentials or a parameter", () => {
+    // Operator decision, 17 Dec 2026: the scan signs in with the tenant's API
+    // key, the repository secret CX_KEY. ast-github-action has no key input;
+    // its cx CLI reads CX_APIKEY from the environment (step env reaches the
+    // action's container) and prefers it to client credentials. A key passed
+    // as global_params / scan_params / additional_params would sit on the cx
+    // command line, so the key may appear ONLY as that env entry.
+    const scan = jobBlock(yamlCode(read(SCAN_WF)), "checkmarx-scan");
+    expect(scan, "anti-vacuity: the checkmarx-scan job was found in " + SCAN_WF).toBeTruthy();
+    const text = scan.lines.join("\n");
+    expect(text, "the scan step sets CX_APIKEY from secrets.CX_KEY in its env")
+      .toMatch(/^\s+env:\s*\n\s+CX_APIKEY:\s*\$\{\{\s*secrets\.CX_KEY\s*\}\}\s*$/m);
+    const keyLines = scan.lines.filter((l) => /secrets\.CX_KEY\b/.test(l));
+    expect(keyLines.map((l) => l.trim()), "CX_KEY is named exactly once, as CX_APIKEY's value")
+      .toEqual(["CX_APIKEY: ${{ secrets.CX_KEY }}"]);
+    expect(text, "no client id or secret is passed any more").not.toMatch(/cx_client_(?:id|secret)\s*:|secrets\.CX_CLIENT_(?:ID|SECRET)\b/);
+    expect(text, "the key is never a cx parameter").not.toMatch(/--apikey\b/);
+  });
+
   test("(b) the CI image's Playwright base, the lockfile and every tag that names it agree", () => {
     // X — the base the image is built FROM. Comment lines dropped; the Dockerfile's
     // heredoc body (a node script) has no line starting with `#`.
