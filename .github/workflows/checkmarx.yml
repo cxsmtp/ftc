@@ -54,13 +54,20 @@ jobs:
       # To re-enable Scorecard: only once Checkmarx One can reach the org, and
       # with the URL derived from github.server_url and github.repository, never
       # written out (tests/ci-config-lockstep.spec.js refuses a literal).
+      # Signs in with the tenant's API key (operator decision, 17 Dec 2026), the
+      # repository secret CX_KEY, never a client id and secret. The action has
+      # no input for a key, but the cx CLI it runs reads CX_APIKEY from its
+      # environment and prefers it to client credentials; step env reaches the
+      # action's container. Never pass the key as a parameter (global_params /
+      # scan_params): those land on the cx command line. Lock:
+      # tests/ci-config-lockstep.spec.js (a2).
       - name: Checkmarx AST Scan
         uses: checkmarx/ast-github-action@58c998c5d78b3ecfa51e7cbde852d5565d5dea0b # 2.3.47
+        env:
+          CX_APIKEY: ${{ secrets.CX_KEY }}
         with:
           base_uri: ${{ secrets.CX_BASE_URI }}
           cx_tenant: ${{ secrets.CX_TENANT }}
-          cx_client_id: ${{ secrets.CX_CLIENT_ID }}
-          cx_client_secret: ${{ secrets.CX_CLIENT_SECRET }}
           project_name: ${{ github.event.repository.name }}
           branch: ${{ github.event_name == 'pull_request' && github.head_ref || github.ref_name }}
           additional_params: --scan-types sast,iac-security,sca,api-security,container-security,scs
