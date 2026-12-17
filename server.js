@@ -6214,7 +6214,10 @@ function startWatchdog() {
 require("./routes/admin-misc")(app, { isHealthy: _instanceInService,
   // Settings → About & health reads the same facts the gate does, each apart.
   healthState: () => ({ integrity: _dbIntegrityOk, schema: _dbSchemaOk, maintenance: _maintenanceState().active }),
-  watchdogStatus: () => _watchdog.status() });
+  watchdogStatus: () => _watchdog.status(),
+  // Settings → Update & recovery: the restart runs the SIGTERM drain and exits 0
+  // for the supervisor to start the server again (lib/recovery.js).
+  restartServer: () => gracefulShutdown("restart", 0) });
 // Settings → Email (SMTP): the mail relay in force, saved in the app or from the
 // environment (routes/smtp-settings.js).
 require("./routes/smtp-settings")(app);

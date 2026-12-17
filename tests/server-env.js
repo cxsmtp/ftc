@@ -84,6 +84,11 @@ function serverEnv(i) {
     // point the shared test server at a realm; the spawned provisioning harness
     // opts in for its own process only.
     CXONE_WITHDRAWAL_AUTORUN_IN_TEST: "",
+    // Settings → Update & recovery: the shared test server never offers Restart
+    // (a press would stop every spec on the worker), whatever the runner is (a
+    // CI container writes /.dockerenv). tests/recovery.spec.js spawns its own
+    // server with "1".
+    RESTART_SUPPORTED: "0",
 
     SMTP_PORT: "587",
     SMTP_USER: "",

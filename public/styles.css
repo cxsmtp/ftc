@@ -3762,6 +3762,9 @@ html[data-theme="light"] .help-drawer-body th{background:var(--surface2)}
 #admin-settings-tab .settings-facts-list dd{margin:0;color:var(--text);min-width:0;overflow-wrap:anywhere}
 /* The watchdog's rows (About & health): a status chip, then each line of its words. */
 #admin-settings-tab .settings-facts-list .wd-chip{vertical-align:baseline}
+#admin-settings-tab .settings-facts-list dd .btn{margin-top:8px}
+#admin-settings-tab .settings-steps{margin:0 0 4px;padding-left:20px;font-size:var(--fs-14);line-height:var(--lh-small);color:var(--text)}
+#admin-settings-tab .settings-steps>li{margin:0 0 6px}
 #admin-settings-tab .settings-facts-list .wd-line{display:block;margin-top:4px}
 #admin-settings-tab .settings-facts-list .wd-note{color:var(--muted)}
 /* Wide screens: two facts a line, so a section stays within a screen and a half. */

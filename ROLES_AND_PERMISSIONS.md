@@ -109,6 +109,7 @@ non-grantable gives nothing and was removed at boot).
 | `ops.cxone` | Manage Checkmarx One defaults and account removals |  |  | ✓ | no (operator ruling, 14 Nov 2026: the platform's key is a tenant credential covering every event) |
 | `ops.email` | Send test email, manage unsubscribed addresses |  |  | ✓ | superadmin only |
 | `ops.smtp` | Change the mail server (SMTP) the platform sends through |  |  | ✓ | no (owner decision, 27 Nov 2026: its password sends as the platform). Reading the mail server in use needs only `settings.view` |
+| `ops.recovery` | Restart the server and download a troubleshooting report |  |  | ✓ | no (a restart signs everyone out and stops every event for a moment). Whether a restart is possible needs only `settings.view` |
 | `ops.perf_seed` | Seed performance data |  |  | ✓ | no |
 | `breakglass.self` | Manage the break-glass account (the built-in account only) |  |  |  | no |
 | `users.view` | See platform users and roles |  | ✓ | ✓ | yes |
@@ -242,7 +243,8 @@ answer, `GET /api/me` and `GET /api/admin/me`).
 **each card shows to a role holding every permission its routes check**
 (`SETTINGS_CARD_PERMISSIONS`, `ui/nav.js`; operator ruling, 14 Nov 2026): the
 platform name, sign-in and platform look cards need `settings.view` and
-`settings.edit`, the mail server in use `settings.view` (its form `ops.smtp`,
+`settings.edit`, Update & recovery `settings.view` (its Restart and
+troubleshooting report `ops.recovery`, superadmin only), the mail server in use `settings.view` (its form `ops.smtp`,
 superadmin only; everyone else reads "Only a superadmin can change this."),
 the test send of the server in use and the unsubscribe list `ops.email` (the
 test send is a row on the mail server card; a role holding `ops.email` without

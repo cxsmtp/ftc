@@ -4818,7 +4818,9 @@ superadmin sets one), the **event history retention**, the open **blocked-addres
 **CxOne API audit** (every call the platform made to Checkmarx One, with its
 outcome), **About & health** (what is running and how the server is, including the
 watchdog's checks, without the details only a superadmin sees, and the newest
-release notes), the [staff
+release notes), **Update & recovery** (how new versions arrive, the newest
+backup and what to do when something goes wrong; restarting the server and its
+troubleshooting report are a superadmin's), the [staff
 teams](#staff-teams), which you may also change, and, read-only, the domains
 event team reports may go to; everything else on it is
 for superadmins and is not shown to you. Each card shows to whoever may use it,
@@ -4826,8 +4828,8 @@ so a custom role sees the cards for the permissions it was given. An event admin
 has no Settings tab.
 Everything on it is platform-wide rather than event-specific, in a list down its
 left side (a **Section** picker on a phone) grouped under **People** (Sign-in,
-[Staff teams](#staff-teams)), **Records** (CxOne API audit) and **System** (General, Branding, Email (SMTP) and
-About & health). The pages the sidebar opens are not repeated there, and the
+[Staff teams](#staff-teams)), **Records** (CxOne API audit) and **System** (General, Branding, Email (SMTP),
+About & health and Update & recovery). The pages the sidebar opens are not repeated there, and the
 running version is at the foot of the sidebar.
 
 The one worth knowing about as an organiser is the **platform name**. It is not

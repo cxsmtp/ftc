@@ -6,6 +6,14 @@ differently and what visible breakage was fixed. A version that changed nothing
 you or a participant would notice is not listed, so the version in the header
 is sometimes newer than the top entry.
 
+## 9.7.0 — 12 December 2026
+
+### New and changed
+
+- **Update & recovery in Settings.** For admins: one place says how new versions arrive, shows the newest backup and lists what to do when something goes wrong.
+- **Restart the server from Settings.** For superadmins: where the server runs in a container or as a service, one button restarts it; everyone signs in again afterwards.
+- **A troubleshooting report to send for help.** For superadmins: download a text file of the server's state to attach to a request for help; it holds no personal data.
+
 ## 9.6.0 — 12 December 2026
 
 ### New and changed

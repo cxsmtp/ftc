@@ -10,6 +10,7 @@ import { ICO } from "../ui/icons.js";
 import { showSkeletonRows } from "../ui/loading.js";
 import { showModal } from "../ui/modal.js";
 import { showToast } from "../ui/toast.js";
+import { downloadBlob } from "../ui/download.js"; // Update & recovery: the troubleshooting report
 import { clearColumnFilters, hasColumnFilters, syncTable } from "../ui/table-columns.js"; // v8.17.0 — the Logs heading filters
 import { loadPlatformCertificateCard } from "./certificate-wizard.js"; // the platform certificate design (certificates.design: administrators and superadmins)
 import { refreshAdminBanners, _showIpBanAlert } from "./admin-alerts.js"; // v8.12.7 — repaint the removals banner after an action; the Alerts section re-opens an open alert
@@ -804,7 +805,7 @@ export async function loadAdminSettings(){
 const _SETTINGS_READ_CARDS=['platform-name-card','account-approval-card','cxone-card'];
 // The staff-teams card (features/staff-teams.js) is hidden here with them and
 // loads on the 'admin:settings-loaded' signal, as the team-report domains card does.
-const _OWN_ROUTE_CARDS=['smtp-settings-card','email-test-card','unsubscribe-card','cxone-withdrawals-card','retention-card','alerts-card','system-health-card','cxone-audit-card','release-notes-card','staff-teams-card'];
+const _OWN_ROUTE_CARDS=['smtp-settings-card','email-test-card','unsubscribe-card','cxone-withdrawals-card','retention-card','alerts-card','system-health-card','cxone-audit-card','release-notes-card','staff-teams-card','recovery-card'];
 function _loadOwnRouteCards(){
   for(const id of _OWN_ROUTE_CARDS){
     const el=document.getElementById(id);
@@ -822,6 +823,7 @@ function _loadOwnRouteCards(){
   if(settingsCardOffered('alerts-card')){ document.getElementById('alerts-card').style.display=''; loadAlertsCard(); }
   if(settingsCardOffered('system-health-card')){ document.getElementById('system-health-card').style.display=''; loadSystemHealthCard(); }
   if(settingsCardOffered('cxone-audit-card')){ document.getElementById('cxone-audit-card').style.display=''; loadCxoneAuditCard(1); }
+  if(settingsCardOffered('recovery-card')){ document.getElementById('recovery-card').style.display=''; loadRecoveryCard(); }
   loadReleaseNotesCard();   // admins only (releaseNotesVisible), as the document is
   loadCxoneWithdrawals();   // shows itself only while Checkmarx One is in use or a removal is listed
 }
@@ -917,6 +919,89 @@ export async function loadSystemHealthCard(){
   ];
   setSafeHtml(body,groups.map(([title,rows])=>`<h4 class="settings-facts-title">${esc(title)}</h4><dl class="settings-facts-list">${rows.map(([k,v,html])=>`<div><dt>${esc(k)}</dt><dd>${html!=null?html:esc(v)}</dd></div>`).join('')}</dl>`).join('')
     +'<p class="settings-hint">The watchdog checks the database, email, disk space, background email and server errors every 5 minutes, fixes what it can, and emails every superadmin when a check needs attention, fixes itself or works again. A server set up with the Podman installer checks daily for a new signed release on its channel and restarts on it, after backing up its database. Certificates are set in the open-source Inter and Noto typefaces (SIL Open Font License 1.1).</p>');
+}
+
+// ─── Update & recovery ───────────────────────────────────────────────────────
+//
+// How this server gets new versions, its last backup, and two actions for a
+// superadmin (ops.recovery): Restart the server (GET /api/admin/recovery says
+// whether anything would start it again) and Download a troubleshooting report
+// (plain text, no personal data). Then the steps to follow when something goes
+// wrong. Every fact comes from the routes.
+let _recoverySeq=0;
+let _restarting=false;
+const _SUPERVISOR_WORDS={container:'its container',systemd:'its system service',setting:'its supervisor'};
+export async function loadRecoveryCard(){
+  const body=document.getElementById('recovery-body');
+  if(!body||_restarting)return;
+  const seq=++_recoverySeq;
+  const [rec,d]=await Promise.all([fetchJsonObject('/api/admin/recovery'),fetchJsonObject('/api/admin/system-health')]);
+  if(seq!==_recoverySeq||_restarting)return;
+  if(!rec||!d){ renderLoadFailure('recovery-body',{noun:'this server’s recovery details',retryAction:'settings-recovery-retry'}); return; }
+  const b=d.build||{};
+  const may=adminCan('ops.recovery');
+  const restart=rec.restart||{};
+  // Rows are [label, text, html]: the text is escaped where it is drawn, the
+  // html (a row's button) is written here in full.
+  const updates=b.channel==='stable'
+    ?'New releases arrive by themselves. A server set up with the Podman installer checks every day for a signed release on this channel, backs up its database, starts the new version, and goes back to the one before if it does not start.'
+    :b.channel
+      ?`This server follows the ${b.channel} channel, so new versions arrive only when its operator installs them.`
+      :'This server is not running a release image, so new versions arrive only when its operator installs them (see the README).';
+  const restartRow=!restart.supported
+    ?['Restart','Not available from here: nothing is known to start this server again. Restart it where it runs (for a Podman install, with systemctl restart and the app’s name).']
+    :may
+      ?['Restart','',`${esc(`Stops the server and lets ${_SUPERVISOR_WORDS[restart.supervisor]||'its supervisor'} start it again, usually within a minute. Everyone is signed out and must sign in again.`)}<span class="wd-line"><button class="btn secondary" type="button" data-action="recovery-restart">Restart the server</button></span>`]
+      :['Restart','Only a superadmin can restart the server.'];
+  const reportRow=may
+    ?['Troubleshooting report','','What is running and how it is, as a text file to attach when you ask for help. It holds no names, email addresses, answers or keys.<span class="wd-line"><button class="btn secondary" type="button" data-action="recovery-report">Download report</button></span>']
+    :['Troubleshooting report','Only a superadmin can download it.'];
+  const groups=[
+    ['This server',[['Running',`${d.version||'unknown'}${b.channel?` (${b.channel})`:''}`],['How updates arrive',updates],..._backupRows(d.backups,false)]],
+    ['Actions',[restartRow,reportRow]],
+  ];
+  setSafeHtml(body,groups.map(([title,rows])=>`<h4 class="settings-facts-title">${esc(title)}</h4><dl class="settings-facts-list">${rows.map(([k,v,html])=>`<div><dt>${esc(k)}</dt><dd>${html!=null?html:esc(v)}</dd></div>`).join('')}</dl>`).join('')
+    +'<h4 class="settings-facts-title">If something goes wrong</h4><ol class="settings-steps">'
+    +'<li>Look at <strong>About &amp; health</strong>: the watchdog says what it found and what to do, and fixes what it can by itself.</li>'
+    +'<li>If the platform is slow or stuck, restart the server.</li>'
+    +'<li>If the database check failed at start-up, restore the newest complete backup: each backup holds its own steps in <code>RESTORE.txt</code>.</li>'
+    +'<li>If it still does not work, download the troubleshooting report and send it with a description of what you saw.</li>'
+    +'</ol>');
+}
+export async function recoveryRestart(){
+  if(_restarting||!adminCan('ops.recovery'))return;
+  const ok=await showModal({title:'Restart the server?',message:'The platform stops for about a minute while it starts again. <strong>Everyone is signed out</strong>, participants in a live event included, and must sign in again. Nothing that was saved is lost.',confirmText:'Restart',confirmClass:'danger'});
+  if(!ok)return;
+  let before=null;
+  try{ const c=await fetchJsonObject('/api/config'); before=c&&c.server_started_at||null; }catch(e){ before=null; }
+  let r=null,j=null;
+  try{ r=await fetch('/api/admin/restart',{method:'POST',headers:csrfHeaders({'Content-Type':'application/json'}),body:JSON.stringify({confirm:'restart'})}); j=await r.json().catch(()=>null); }
+  catch(e){ r=null; }
+  if(!r||!r.ok){ showToast((j&&j.error)||'The server could not be restarted. Nothing was changed.','error'); return; }
+  _restarting=true;
+  const body=document.getElementById('recovery-body');
+  const say=(t)=>{ if(body)setSafeHtml(body,`<p class="settings-hint" role="status">${esc(t)}</p>`); };
+  say('Restarting the server… This page reloads by itself once it is back.');
+  const was=(j&&j.started_at)||before;
+  const deadline=Date.now()+180_000;
+  const poll=async()=>{
+    let c=null;
+    try{ const rr=await fetch('/api/config',{cache:'no-store'}); if(rr.ok)c=await rr.json(); }catch(e){ c=null; }
+    if(c&&c.server_started_at&&c.server_started_at!==was){ say('The server is back. Reloading…'); location.reload(); return; }
+    if(Date.now()>deadline){ _restarting=false; say('The server has not come back after three minutes. Check it where it runs; the troubleshooting steps are in Settings → Update & recovery.'); return; }
+    setTimeout(poll,2000);
+  };
+  setTimeout(poll,2000);
+}
+export async function recoveryReport(){
+  if(!adminCan('ops.recovery'))return;
+  let r=null;
+  try{ r=await fetch('/api/admin/troubleshooting-report',{cache:'no-store'}); }catch(e){ r=null; }
+  if(!r||!r.ok){ showToast('The troubleshooting report could not be made. Try again in a minute.','error'); return; }
+  const cd=r.headers.get('Content-Disposition')||'';
+  const m=/filename="([^"]+)"/.exec(cd);
+  downloadBlob(await r.blob(), m?m[1]:'troubleshooting-report.txt');
+  showToast('Troubleshooting report downloaded.','success');
 }
 
 // Release notes: the newest version of docs/release-notes.md, rendered by
@@ -1217,6 +1302,7 @@ export const SETTINGS_HELP_TIPS={
   'settings.alerts':'When a blocked address could be a busy shared network such as a venue, every superadmin is emailed and an alert opens here until the block lapses or someone dismisses it. An unmistakable scanner is blocked without an alert; every block is recorded in Audit.',
   'settings.cxone-audit':'Every call the platform made to Checkmarx One, newest first: an account set up or linked to an existing one, a set-up refused, deferred or given up, a group grant, and each removal of a deleted participant’s account with its outcome. A row shows only where your role may see that person’s or event’s history.',
   'settings.health':'What is running (the version, and the commit, build time and release channel a release image was built with) and how the server is: its start-up database checks, the mail relay’s last check, the watchdog’s checks, free disk and the backups it can see. Superadmins also see the database and backup sizes, the Node.js version and when the server started.',
+  'settings.recovery':'How this server gets new versions, its newest backup, and what to do when something goes wrong. A superadmin can restart the server from here, which signs everyone out, and download a troubleshooting report to send when asking for help: it holds no personal data.',
   'settings.release-notes':'What changed in the newest versions, for the people who run events. All release notes opens every version.',
   'settings.breakglass':'The boot-generated password is in the data folder. Changing the username keeps you signed in; the new one is needed from the next sign-in, and the old one then signs nobody in.',
 };

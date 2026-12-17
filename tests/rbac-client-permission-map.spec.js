@@ -63,6 +63,10 @@ const SETTINGS_CARD_ROUTES = {
   "retention-card": ["GET /api/admin/retention"],
   "alerts-card": ["GET /api/admin/alerts"],
   "system-health-card": ["GET /api/admin/system-health"],
+  // Update & recovery reads both; its Restart and report (ops.recovery,
+  // superadmin only) are drawn only where adminCan('ops.recovery') says so
+  // (tests/recovery.spec.js).
+  "recovery-card": ["GET /api/admin/recovery", "GET /api/admin/system-health"],
   // The Checkmarx One API activity table: the audit trail's own read, narrowed
   // to the Checkmarx One activity.
   "cxone-audit-card": ["GET /api/admin/audit"],
