@@ -482,6 +482,8 @@
   "storm-witnesses.api.spec.js": 34.6,
   "submissions-offset-clamp.api.spec.js": 13.4,
   "submissions-sort-note.spec.js": 23.1,
+  "support-ui.spec.js": 70.0,
+  "support.api.spec.js": 22.0,
   "swagger-conformance.spec.js": 49.2,
   "system-health.api.spec.js": 12.4,
   "table-columns-server.spec.js": 34.8,

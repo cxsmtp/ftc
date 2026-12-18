@@ -6,6 +6,15 @@ differently and what visible breakage was fixed. A version that changed nothing
 you or a participant would notice is not listed, so the version in the header
 is sometimes newer than the top entry.
 
+## 9.8.0 — 18 December 2026
+
+### New and changed
+
+- **Get help from your account menu.** For everyone: raise a support case or suggest an enhancement, and follow the answers.
+- **Emails at every step.** For everyone: you are emailed when your request arrives, is answered or changes status.
+- **A Support page for the team.** For admins: every request in one list, to answer and move through its statuses.
+- **Requests can go by email instead.** For superadmins: Settings → Get help can send people to your support mailbox.
+
 ## 9.7.0 — 12 December 2026
 
 ### New and changed

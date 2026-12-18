@@ -53,6 +53,9 @@ screen on a phone. It holds:
   (see [Looks and the Appearance page](#looks-and-the-appearance-page));
 - **Profile**, to edit your own details and choose how you sign in;
 - **Help**, the guide for your role;
+- **Get help**, to raise a support case or an enhancement request of your own
+  (see the [participant guide](participant.md#get-help)); the requests
+  everyone raises are on the [Support](#support) page;
 - **What's new**, the release notes (see [Release notes](#release-notes));
 - the version number and **Sign out**.
 
@@ -4775,6 +4778,36 @@ the thresholds are deliberately biased towards notifying you when unsure.
 
 ---
 
+## Support
+
+**Support**, in the sidebar's **Admin** group, is the support team's queue:
+every support case and enhancement request anyone on the platform raised under
+**Get help**. It is shown to a role that answers support requests
+(`support.manage`: administrators and superadmins, and any custom role given
+*Answer support cases & enhancements*); you are emailed about each new request
+and each reply its requester adds.
+
+**Show** chooses **Open requests** (New, In progress and Waiting for reply) or
+**All requests**; the table lists each request's title and number (SUP-0001 for
+a support case, ENH-0001 for an enhancement), who raised it, its kind, priority
+(support cases only), status and when it last changed. Each heading sorts and
+filters, as on every table. Press a title to open the request: who raised it
+(their name, and their address where your role may see people), the whole conversation, an **Answer** box and the
+**Status**. **Send answer** emails the requester and keeps the status; **Set
+status** moves it and emails the requester. Use **Waiting for reply** when you
+need something from them: their reply moves it back to **In progress**, and a
+reply to a **Completed** or **Declined** request reopens it as **New**.
+
+A request belongs to the account that raised it: deleting that account deletes
+its requests. An answer from a team member whose account is later deleted stays
+in the conversation as *A former team member*. Raising, answering and every
+status change are recorded on the [Audit page](#the-audit-page) (the kind,
+priority and status, never the words). Where requests go — in the app, or to an
+email address — is set under **Settings → Get help** (see the [Superadmin
+guide](superadmin.md#get-help)).
+
+---
+
 ## Roles & permissions
 
 **Roles & permissions** lists the people who run the platform — every account whose
@@ -4829,7 +4862,7 @@ has no Settings tab.
 Everything on it is platform-wide rather than event-specific, in a list down its
 left side (a **Section** picker on a phone) grouped under **People** (Sign-in,
 [Staff teams](#staff-teams)), **Records** (CxOne API audit) and **System** (General, Branding, Email (SMTP),
-About & health and Update & recovery). The pages the sidebar opens are not repeated there, and the
+Get help, About & health and Update & recovery). The pages the sidebar opens are not repeated there, and the
 running version is at the foot of the sidebar.
 
 The one worth knowing about as an organiser is the **platform name**. It is not

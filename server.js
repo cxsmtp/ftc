@@ -4814,6 +4814,8 @@ require("./routes/event-overview")(app);
 require("./routes/event-team")(app);
 // The staff-teams directory (routes/staff-teams.js; lib/staff-teams.js).
 require("./routes/staff-teams")(app);
+// Get help: support cases and enhancement requests (routes/support.js; lib/support.js).
+require("./routes/support")(app);
 // Marketing analytics: the platform's success figures across events (routes/marketing-analytics.js; lib/marketing-analytics.js).
 require("./routes/marketing-analytics")(app);
 

@@ -42,7 +42,7 @@ import { setSafeHtml } from "../core/trusted-types.js";
 import { esc } from "../ui/format.js";
 import { ICO } from "../ui/icons.js";
 import { overlayDismiss } from "../ui/modal.js";
-import { viewSwitchOffered, builtinAccountOffered, adminCan, adminPageOffered, deskApprovalWithheld } from "../ui/nav.js";
+import { viewSwitchOffered, builtinAccountOffered, adminCan, adminPageOffered, deskApprovalWithheld, getHelpOfferedNav } from "../ui/nav.js";
 import { releaseNotesVisible } from "./release-notes.js";
 import { helpDocHeadings, helpDocsForRole, openHelpDrawer } from "./help-drawer.js";
 import { computeCompStatus, compDisplayCategory, COMP_CATEGORY_LABEL, handleCompetitionsNav, pickCompetition } from "./competition-picker.js";
@@ -236,6 +236,8 @@ function _actionItems() {
       () => _dispatch("toggle-admin-view", { on: _adminView() ? "false" : "true" }), "View");
   }
   act("act:help", "Open help", () => openHelpDrawer(), "Guide for your role");
+  // Get help (features/support.js): the account menu's own item and predicate.
+  if (getHelpOfferedNav()) act("act:get-help", "Get help", () => _dispatch("open-get-help"), "Support case or enhancement");
   if (releaseNotesVisible()) act("act:whats-new", "What's new", () => _dispatch("release-notes-open"), "Release notes");
   act("act:sign-out", "Sign out", () => _dispatch("do-logout"), "Account");
   return out;

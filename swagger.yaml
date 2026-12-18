@@ -20,7 +20,7 @@ info:
     - Each operation's `security` is the authority on what it needs. Most require a signed-in session (`sessionAuth`) and, when they change state, a CSRF token as well. The public sign-in and sign-up operations need only the CSRF token, which is bound to the anonymous session cookie GET /api/csrf-token minted, so that cookie must be sent back with it. No GET checks a CSRF token. A few public operations need neither (`security: []`).
 
     - The built-in superadmin password is auto-generated on each server startup and logged to the console. After 10 consecutive failed login attempts **globally** (15-minute sliding window) the password is regenerated and re-logged. The counter is global rather than per-IP, so a distributed brute force can't sit below a per-IP threshold and never trip rotation. A successful login resets the counter. A 10-minute global rotation cooldown caps rotations at six per hour so sustained attacks can't keep the operator chasing a new password.
-  version: 9.7.0
+  version: 9.8.0
   contact:
     name: Hack Arena
 
@@ -65,6 +65,8 @@ tags:
       An event's Team & reports can add a whole team, and its Organisers card can
       make a whole team its organisers. `teams.view` reads it and `teams.manage`
       changes it, both platform-wide (never held by a role scoped to its events).
+  - name: Get help
+    description: Support cases and enhancement requests (routes/support.js). A requester sees only their own; the support team (`support.manage`) sees and answers every one.
   - name: Admin - Groups
     description: >
       Participant groups — many-to-many, with live-synced event binding. Every
@@ -12485,6 +12487,290 @@ paths:
 
   # ── Participant groups ──────────────────────────────────────────
         "400": { $ref: '#/components/responses/QueryParamRepeated' }
+  /api/support:
+    get:
+      tags: [Get help]
+      summary: Your own support requests
+      security: [{ sessionAuth: [] }]
+      description: >-
+        Any signed-in account. Your requests, newest activity first; where
+        requests go (`channel`: `portal`, or `email` with the address the app
+        sends you to instead); the kinds, priorities and limits. Refused 403
+        `impersonation_support_refused` while viewing as someone, and 403
+        `support_needs_account` to the built-in superadmin (no account row).
+      responses:
+        default: { $ref: '#/components/responses/UnexpectedError' }
+        "500": { $ref: '#/components/responses/InternalError' }
+        "429": { $ref: '#/components/responses/TooManyRequests' }
+        "401": { $ref: '#/components/responses/Unauthorized' }
+        "403": { description: "`impersonation_support_refused` or `support_needs_account`." }
+        "200":
+          description: Your requests.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  requests: { type: array, items: { $ref: '#/components/schemas/SupportRequestSummary' } }
+                  channel: { type: object, properties: { mode: { type: string, enum: [portal, email] }, email: { type: string } } }
+                  kinds: { type: array, items: { type: object, properties: { id: { type: string }, label: { type: string } } } }
+                  priorities: { type: array, items: { type: object, properties: { id: { type: string }, label: { type: string } } } }
+                  limits: { type: object, properties: { subject: { type: integer }, message: { type: integer }, messages: { type: integer }, per_hour: { type: integer } } }
+    post:
+      tags: [Get help]
+      summary: Raise a support case or an enhancement request
+      security: [{ sessionAuth: [], csrfHeader: [] }]
+      description: >-
+        A case is numbered SUP-0001…, with a priority (`normal` unless sent); an
+        enhancement ENH-0001…, with none (a priority sent with one is 400
+        `support_priority_not_accepted`). The title is one line, 1–200
+        characters; the message 1–10,000 characters, line breaks and tabs its
+        only control characters. At most 20 requests an hour a person (429
+        `support_too_many`). In email mode nothing is kept (409
+        `support_by_email`, naming the `email`). Mails the requester an
+        acknowledgement and the support team (`support_request`); `emailed`
+        counts what went out (a failed send or mail off never fails the
+        request). Audited as an orphaned `support` event `support_request_created`
+        (kind and priority, never the words).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [kind, subject, text]
+              properties:
+                kind: { type: string, enum: [case, enhancement] }
+                subject: { type: string, maxLength: 200 }
+                text: { type: string, maxLength: 10000 }
+                priority: { type: string, enum: [low, normal, high, urgent] }
+      responses:
+        default: { $ref: '#/components/responses/UnexpectedError' }
+        "500": { $ref: '#/components/responses/InternalError' }
+        "429": { $ref: '#/components/responses/TooManyRequests' }
+        "401": { $ref: '#/components/responses/Unauthorized' }
+        "415": { $ref: '#/components/responses/UnsupportedMediaType' }
+        "403": { description: "`csrf_invalid`, `impersonation_support_refused` or `support_needs_account`." }
+        "400": { description: "`support_kind_invalid`, `support_priority_invalid`, `support_priority_not_accepted`, `support_subject_required`, `support_subject_too_long`, `support_subject_invalid`, `support_message_required`, `support_message_too_long` or `support_message_invalid`, with the `field`." }
+        "409": { description: "`support_by_email`: requests go by email here (`email`)." }
+        "201":
+          description: The request.
+          content:
+            application/json:
+              schema: { type: object, properties: { ok: { type: boolean }, request: { $ref: '#/components/schemas/SupportRequest' }, emailed: { $ref: '#/components/schemas/SupportEmailed' } } }
+  /api/support/{id}:
+    get:
+      tags: [Get help]
+      summary: One of your own requests
+      security: [{ sessionAuth: [] }]
+      description: >-
+        The conversation and status history. Anybody else's request answers
+        exactly as one that does not exist (404 `support_request_not_found`).
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, example: SUP-0001 } }
+      responses:
+        default: { $ref: '#/components/responses/UnexpectedError' }
+        "500": { $ref: '#/components/responses/InternalError' }
+        "429": { $ref: '#/components/responses/TooManyRequests' }
+        "401": { $ref: '#/components/responses/Unauthorized' }
+        "403": { description: "`impersonation_support_refused` or `support_needs_account`." }
+        "404": { description: "`support_request_not_found`: no such request, or it is not yours." }
+        "200":
+          description: The request.
+          content:
+            application/json:
+              schema: { type: object, properties: { request: { $ref: '#/components/schemas/SupportRequest' } } }
+  /api/support/{id}/messages:
+    post:
+      tags: [Get help]
+      summary: Add a message to one of your own requests
+      security: [{ sessionAuth: [], csrfHeader: [] }]
+      description: >-
+        Moves Waiting for reply back to In progress, and Completed or Declined
+        back to New (reopened). A request holds at most 500 messages (409
+        `support_request_full`). Mails the support team. Audited
+        `support_message_added`.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, example: SUP-0001 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [text], properties: { text: { type: string, maxLength: 10000 } } }
+      responses:
+        default: { $ref: '#/components/responses/UnexpectedError' }
+        "500": { $ref: '#/components/responses/InternalError' }
+        "429": { $ref: '#/components/responses/TooManyRequests' }
+        "401": { $ref: '#/components/responses/Unauthorized' }
+        "415": { $ref: '#/components/responses/UnsupportedMediaType' }
+        "403": { description: "`csrf_invalid`, `impersonation_support_refused` or `support_needs_account`." }
+        "404": { description: "`support_request_not_found`." }
+        "400": { description: "`support_message_required`, `support_message_too_long` or `support_message_invalid`." }
+        "409": { description: "`support_request_full`." }
+        "200":
+          description: The request after the message.
+          content:
+            application/json:
+              schema: { type: object, properties: { ok: { type: boolean }, request: { $ref: '#/components/schemas/SupportRequest' }, emailed: { $ref: '#/components/schemas/SupportEmailed' } } }
+  /api/admin/support:
+    get:
+      tags: [Get help]
+      summary: The support queue
+      security: [{ sessionAuth: [] }]
+      description: "`support.manage` (platform-wide). Every request, newest activity first, with who raised it."
+      responses:
+        default: { $ref: '#/components/responses/UnexpectedError' }
+        "500": { $ref: '#/components/responses/InternalError' }
+        "429": { $ref: '#/components/responses/TooManyRequests' }
+        "401": { $ref: '#/components/responses/Unauthorized' }
+        "403": { $ref: '#/components/responses/Forbidden' }
+        "400": { $ref: '#/components/responses/QueryParamRepeated' }
+        "200":
+          description: The queue.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  requests: { type: array, items: { $ref: '#/components/schemas/SupportRequestSummary' } }
+                  statuses: { type: array, items: { type: object, properties: { id: { type: string }, label: { type: string } } } }
+                  kinds: { type: array, items: { type: object, properties: { id: { type: string }, label: { type: string } } } }
+                  priorities: { type: array, items: { type: object, properties: { id: { type: string }, label: { type: string } } } }
+  /api/admin/support/{id}:
+    get:
+      tags: [Get help]
+      summary: Any request (the support team)
+      security: [{ sessionAuth: [] }]
+      description: "`support.manage`. The request with its conversation, history and `requester` (name; the address only to a caller holding `participants.view`)."
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, example: SUP-0001 } }
+      responses:
+        default: { $ref: '#/components/responses/UnexpectedError' }
+        "500": { $ref: '#/components/responses/InternalError' }
+        "429": { $ref: '#/components/responses/TooManyRequests' }
+        "401": { $ref: '#/components/responses/Unauthorized' }
+        "403": { $ref: '#/components/responses/Forbidden' }
+        "404": { description: "`support_request_not_found`." }
+        "400": { $ref: '#/components/responses/QueryParamRepeated' }
+        "200":
+          description: The request.
+          content:
+            application/json:
+              schema: { type: object, properties: { request: { $ref: '#/components/schemas/SupportRequest' }, statuses: { type: array, items: { type: object } } } }
+  /api/admin/support/{id}/messages:
+    post:
+      tags: [Get help]
+      summary: Answer a request
+      security: [{ sessionAuth: [], csrfHeader: [] }]
+      description: >-
+        `support.manage`. Keeps the status; mails the requester. A team member
+        answering their own request writes as its requester (the status moves
+        as for any requester, and the team is mailed). Audited
+        `support_message_added`.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, example: SUP-0001 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [text], properties: { text: { type: string, maxLength: 10000 } } }
+      responses:
+        default: { $ref: '#/components/responses/UnexpectedError' }
+        "500": { $ref: '#/components/responses/InternalError' }
+        "429": { $ref: '#/components/responses/TooManyRequests' }
+        "401": { $ref: '#/components/responses/Unauthorized' }
+        "415": { $ref: '#/components/responses/UnsupportedMediaType' }
+        "403": { $ref: '#/components/responses/CsrfRefused' }
+        "404": { description: "`support_request_not_found`." }
+        "400": { description: "`support_message_required`, `support_message_too_long` or `support_message_invalid`." }
+        "409": { description: "`support_request_full`." }
+        "200":
+          description: The request after the answer.
+          content:
+            application/json:
+              schema: { type: object, properties: { ok: { type: boolean }, request: { $ref: '#/components/schemas/SupportRequest' }, emailed: { $ref: '#/components/schemas/SupportEmailed' } } }
+  /api/admin/support/{id}/status:
+    post:
+      tags: [Get help]
+      summary: Move a request's status
+      security: [{ sessionAuth: [], csrfHeader: [] }]
+      description: >-
+        `support.manage`. Any status; the same status is no change (`changed`
+        false, nothing mailed). A change mails the requester and is audited
+        `support_status_changed`.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, example: SUP-0001 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [status], properties: { status: { type: string, enum: [new, in_progress, waiting, completed, declined] } } }
+      responses:
+        default: { $ref: '#/components/responses/UnexpectedError' }
+        "500": { $ref: '#/components/responses/InternalError' }
+        "429": { $ref: '#/components/responses/TooManyRequests' }
+        "401": { $ref: '#/components/responses/Unauthorized' }
+        "415": { $ref: '#/components/responses/UnsupportedMediaType' }
+        "403": { $ref: '#/components/responses/CsrfRefused' }
+        "404": { description: "`support_request_not_found`." }
+        "400": { description: "`support_status_invalid`." }
+        "200":
+          description: The request after the change.
+          content:
+            application/json:
+              schema: { type: object, properties: { ok: { type: boolean }, changed: { type: boolean }, request: { $ref: '#/components/schemas/SupportRequest' }, emailed: { $ref: '#/components/schemas/SupportEmailed' } } }
+  /api/admin/support-channel:
+    get:
+      tags: [Get help]
+      summary: Where requests go
+      security: [{ sessionAuth: [] }]
+      description: >-
+        `settings.view`. `portal` (in the app) or `email` (the address the app
+        sends people to); `source`: `settings`, `environment` (SUPPORT_MODE /
+        SUPPORT_EMAIL) or `default`. `can_edit`: whether the caller holds
+        `settings.edit`.
+      responses:
+        default: { $ref: '#/components/responses/UnexpectedError' }
+        "500": { $ref: '#/components/responses/InternalError' }
+        "429": { $ref: '#/components/responses/TooManyRequests' }
+        "401": { $ref: '#/components/responses/Unauthorized' }
+        "403": { $ref: '#/components/responses/Forbidden' }
+        "400": { $ref: '#/components/responses/QueryParamRepeated' }
+        "200":
+          description: The channel.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SupportChannel' }
+    put:
+      tags: [Get help]
+      summary: Choose where requests go
+      security: [{ sessionAuth: [], csrfHeader: [] }]
+      description: >-
+        `settings.edit`. Stored as the setting `support_channel`, which replaces
+        the environment's values. Audited as a settings event `support_channel`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [mode]
+              properties:
+                mode: { type: string, enum: [portal, email] }
+                email: { type: string, maxLength: 254 }
+      responses:
+        default: { $ref: '#/components/responses/UnexpectedError' }
+        "500": { $ref: '#/components/responses/InternalError' }
+        "429": { $ref: '#/components/responses/TooManyRequests' }
+        "401": { $ref: '#/components/responses/Unauthorized' }
+        "415": { $ref: '#/components/responses/UnsupportedMediaType' }
+        "403": { $ref: '#/components/responses/CsrfRefused' }
+        "400": { description: "`support_channel_mode_invalid`, `support_channel_email_invalid` or `support_channel_email_required`." }
+        "200":
+          description: The channel now.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SupportChannel' }
   /api/admin/staff-teams:
     get:
       tags: [Admin - Staff teams]
@@ -19745,6 +20031,57 @@ components:
         added_at: { type: string, format: date-time }
         updated_at: { type: string, format: date-time }
         has_account: { type: boolean, description: "Whether the address is the primary address of an account here. Sent only to a caller holding `participants.view`." }
+    SupportRequestSummary:
+      type: object
+      properties:
+        id: { type: string, example: SUP-0001 }
+        kind: { type: string, enum: [case, enhancement] }
+        kind_label: { type: string }
+        subject: { type: string }
+        priority: { type: string, nullable: true, enum: [low, normal, high, urgent, null] }
+        priority_label: { type: string, nullable: true }
+        status: { type: string, enum: [new, in_progress, waiting, completed, declined] }
+        status_label: { type: string }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        mine: { type: boolean }
+        message_count: { type: integer, description: "The queue only." }
+        requester_name: { type: string, nullable: true, description: "The queue only." }
+    SupportRequest:
+      allOf:
+        - { $ref: '#/components/schemas/SupportRequestSummary' }
+        - type: object
+          properties:
+            conversation:
+              type: array
+              items:
+                type: object
+                properties:
+                  id: { type: integer }
+                  at: { type: string, format: date-time }
+                  team: { type: boolean }
+                  mine: { type: boolean }
+                  name: { type: string, description: "Read live; a deleted team member reads \"A former team member\", the built-in account \"Support team\"." }
+                  text: { type: string }
+            history: { type: array, items: { type: object, properties: { at: { type: string }, status: { type: string }, status_label: { type: string } } } }
+            message_count: { type: integer }
+            can_reply: { type: boolean }
+            requester: { type: object, nullable: true, description: "The support team's read only; `email` only to a caller holding `participants.view`.", properties: { id: { type: string }, name: { type: string }, email: { type: string } } }
+    SupportEmailed:
+      type: object
+      properties:
+        sent: { type: integer }
+        failed: { type: integer }
+        deferred: { type: boolean, description: "Sends still going out after 10 s." }
+        mail_off: { type: boolean }
+    SupportChannel:
+      type: object
+      properties:
+        ok: { type: boolean }
+        mode: { type: string, enum: [portal, email] }
+        email: { type: string }
+        source: { type: string, enum: [settings, environment, default] }
+        can_edit: { type: boolean }
     StaffTeam:
       type: object
       properties:

@@ -38,7 +38,7 @@ const shownCardHeadings = (page) => page.evaluate(() =>
 const SUPERADMIN_ONLY = ["Platform name", "New accounts", "Outbound email", "Unsubscribe list",
   "Default Checkmarx One integration"];
 // The cards a regular admin may read (ops.retention_view, ops.alerts, settings.view).
-const ADMIN_READS = ["Event history retention", "Blocked-address alerts", "Mail server (SMTP)", "This server"];
+const ADMIN_READS = ["Event history retention", "Blocked-address alerts", "Mail server (SMTP)", "Where requests go", "This server"];
 
 async function panelLogin(page, email) {
   await loginViaApi(page, email, PARTICIPANT_PASS);
@@ -93,7 +93,7 @@ test("a REGULAR admin opens the platform certificate designer from Settings, sav
     for (const h of SUPERADMIN_ONLY) expect(txt, `section ${key} shows no "${h}"`).not.toContain(h);
     expect(await page.locator("#settings-platform-name").isVisible(), `section ${key}: the platform name input is not on screen`).toBe(false);
   }
-  expect(listed, "only the sections this admin may use are listed").toEqual(["staff-teams", "cxone-audit", "general", "branding", "email", "health", "recovery"]);
+  expect(listed, "only the sections this admin may use are listed").toEqual(["staff-teams", "cxone-audit", "general", "branding", "email", "support", "health", "recovery"]);
 
   // Open the designer and save a design.
   const title = `ADMIN DESIGN ${Date.now() % 100000}`;

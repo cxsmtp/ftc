@@ -89,6 +89,11 @@ function serverEnv(i) {
     // CI container writes /.dockerenv). tests/recovery.spec.js spawns its own
     // server with "1".
     RESTART_SUPPORTED: "0",
+    // Get help: the shared test server takes requests in the app (portal mode)
+    // whatever a developer's shell says; tests/support.api.spec.js switches the
+    // stored setting, never these.
+    SUPPORT_MODE: "",
+    SUPPORT_EMAIL: "",
 
     SMTP_PORT: "587",
     SMTP_USER: "",

@@ -368,8 +368,8 @@ you opened last. On a phone it fills the screen.
 
 The account button opens your **account menu**, a short list (a sheet from the
 bottom of the screen on a phone): your name and address, **Appearance**,
-**Profile**, **Help** (this guide) and **Sign out**. **Esc**, or a press anywhere
-outside it, closes it.
+**Profile**, **Help** (this guide), **Get help** (see [Get help](#get-help)) and
+**Sign out**. **Esc**, or a press anywhere outside it, closes it.
 
 ![The account menu: your name, Appearance, Profile, Help and Sign out](../screenshots/participant/22-account-menu.png)
 
@@ -385,6 +385,32 @@ in this browser; until you pick a look you get the one your organisers chose for
 everyone, or, if they chose none, Ambient in light mode.
 
 ![The Appearance page: mode, the two looks with live previews, and Show all tips](../screenshots/participant/23-appearance.png)
+
+### Get help
+
+**Get help**, in your account menu (or **Search** → *Get help*), is how you
+tell the platform's support team something is wrong, or suggest something it
+could do. **New request** asks what it is:
+
+- a **support case** — something is not working as it should — with a
+  **priority** (Low, Normal, High or Urgent; Normal unless you choose); it is
+  numbered like **SUP-0001**;
+- an **enhancement** — an idea for the platform — numbered like **ENH-0001**.
+
+Give it a short **title** (one line) and a **message**, and press **Send
+request**. You get an email saying it arrived, and the support team is told.
+**Your requests** lists every request you have raised, newest activity first,
+with its status: **New**, **In progress**, **Waiting for reply** (the team needs
+something from you), **Completed** or **Declined**. Open one to read the
+conversation and **Add a message**. You are emailed when the team answers or
+changes its status; the email links straight back to the request. Answering a
+request that is waiting for you moves it back to In progress, and adding to a
+completed or declined one reopens it.
+
+Only you and the support team can see your requests. You can raise up to 20 in
+an hour; a request holds up to 500 messages. On some platforms requests go by
+email instead: then **New request** opens your own email program with a
+template addressed to the support team, and the app keeps no copy.
 
 ---
 

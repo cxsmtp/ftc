@@ -564,6 +564,7 @@
         </ul>
         <p class="admin-nav-section" aria-hidden="true" data-nav-group="admin">Admin</p>
         <ul class="admin-nav-list" role="list" data-nav-group="admin">
+          <li><button class="admin-nav-item" data-action="admin-tab" data-tab-id="admin-support-tab"><span class="admin-nav-icon" aria-hidden="true"></span><span class="admin-nav-label">Support</span></button></li>
           <li><button class="admin-nav-item" data-action="admin-tab" data-tab-id="admin-users-tab"><span class="admin-nav-icon" aria-hidden="true"></span><span class="admin-nav-label">Roles &amp; permissions</span></button></li>
           <li><button class="admin-nav-item" data-action="admin-tab" data-tab-id="admin-settings-tab"><span class="admin-nav-icon" aria-hidden="true"></span><span class="admin-nav-label">Settings</span></button></li>
         </ul>
@@ -1507,6 +1508,18 @@
               </div>
             </div>
 
+            <!-- Get help (features/support.js loadSupportChannelCard,
+                 GET/PUT /api/admin/support-channel): where support requests go,
+                 the app or an email address. Read with settings.view; changed
+                 with settings.edit, drawn only where the read's can_edit says so. -->
+            <div class="settings-section" data-settings-section="support" data-settings-group="system" data-settings-label="Get help">
+              <div class="card settings-card" id="support-channel-card" style="display:none">
+                <div class="settings-card-head"><h3 class="settings-heading">Where requests go</h3><span data-help="settings.support" data-help-label="Where requests go"></span></div>
+                <p class="settings-help">Support cases and enhancement requests raised under Get help.</p>
+                <div id="support-channel-body"></div>
+              </div>
+            </div>
+
             <div class="settings-section" data-settings-section="health" data-settings-group="system" data-settings-label="About &amp; health">
               <!-- About & health (loadSystemHealthCard, GET /api/admin/system-health):
                    what is running and how it is, every figure from the route. -->
@@ -1682,6 +1695,25 @@
           </div>
           <p id="analytics-empty" style="display:none;color:var(--muted);text-align:center;padding:24px 0">No question activity in the selected window.</p>
         </div>
+      </div>
+      <!-- Support (features/support.js; GET /api/admin/support): every support case
+           and enhancement request raised on the platform, for a role holding
+           support.manage. A row opens the request (#support-team-overlay). The
+           filter is static, a SIBLING of the table body the loader refills. -->
+      <div id="admin-support-tab" style="display:none">
+        <div class="help-label-row"><h2 class="admin-pane-title">Support</h2><span data-help="support.page" data-help-label="Support"></span></div>
+        <p class="sup-lede">Support cases and enhancement requests from everyone on the platform. The person who raised one is emailed when you answer it or change its status.</p>
+        <div class="sup-toolbar">
+          <div class="form-group sup-filter"><label for="sup-filter">Show</label>
+            <select id="sup-filter" data-change-action="sup-filter"><option value="open" selected>Open requests</option><option value="all">All requests</option></select>
+          </div>
+          <p id="sup-queue-count" class="list-count" role="status" data-noun="request"></p>
+          <button type="button" class="btn secondary" data-action="sup-queue-refresh">Refresh</button>
+        </div>
+        <div class="table-card"><table class="dense" data-tcols="support">
+          <thead><tr><th scope="col" data-tcol="request">Request</th><th scope="col" data-tcol="requester">Raised by</th><th scope="col" data-tcol="kind">Kind</th><th scope="col" data-tcol="priority">Priority</th><th scope="col" data-tcol="status">Status</th><th scope="col" data-tcol="updated">Updated</th></tr></thead>
+          <tbody id="sup-queue-body"></tbody>
+        </table></div>
       </div>
       <!-- Marketing (features/marketing-admin.js; GET /api/admin/analytics/marketing):
            the platform's success figures across events. The filter bar is static,
