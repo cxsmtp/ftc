@@ -37,6 +37,7 @@ const NAV_FIRST_READ = {
   "admin-submissions-tab": ["GET /api/admin/submissions"],
   "admin-analytics-tab": ["GET /api/admin/analytics/challenges"],
   "admin-marketing-tab": ["GET /api/admin/analytics/marketing"],
+  "admin-support-tab": ["GET /api/admin/support"],
   "admin-logs-tab": ["GET /api/admin/logs"],
   // Settings opens for any of its cards' first reads (operator ruling, 14 Nov 2026).
   "admin-settings-tab": ["GET /api/admin/settings", "GET /api/admin/certificate-config", "GET /api/admin/alerts",
@@ -73,6 +74,7 @@ const SETTINGS_CARD_ROUTES = {
   // The staff-teams directory: its read; its writes (teams.manage) are drawn only
   // where the read's own `can_manage` says so (tests/staff-teams-ui.spec.js).
   "staff-teams-card": ["GET /api/admin/staff-teams"],
+  "support-channel-card": ["GET /api/admin/support-channel"],
 };
 const SELF_GATED_CARDS = {
   "cert-config-card": "certificateDesignOffered (certificates.design)",

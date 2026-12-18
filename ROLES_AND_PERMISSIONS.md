@@ -86,6 +86,7 @@ non-grantable gives nothing and was removed at boot).
 | `groups.manage` | Create, edit and delete groups | ✓ | ✓ | ✓ | yes |
 | `teams.view` | See the staff teams (Settings → People → Staff teams) and add a whole team to an event's Team & reports or as its organisers, each under that door's own rules |  | ✓ | ✓ | yes (a role of scope `all` only: platform-wide) |
 | `teams.manage` | Create, edit and delete staff teams and their members |  | ✓ | ✓ | yes (a role of scope `all` only: platform-wide) |
+| `support.manage` | Answer support cases & enhancements: the **Support** page (`GET /api/admin/support`), every request raised under **Get help**, answered and moved through its statuses; the holder is emailed about each new request and each reply its requester adds. Anyone signed in to their own account raises requests and reads their own without it (`/api/support`, no permission) |  | ✓ | ✓ | yes (a role of scope `all` only: platform-wide) |
 | `certificates.view` | See and download certificates, preview designs | ✓ | ✓ | ✓ | yes |
 | `certificates.send` | Resend certificate emails | ✓ | ✓ | ✓ | yes |
 | `certificates.design` | Edit certificate designs |  | ✓ | ✓ | yes |
@@ -527,6 +528,8 @@ route's own tier guard.
 | `PUT /api/admin/team-report-domains` | superadmin | The allowed-domain list. |
 | `GET /api/admin/staff-teams`, `GET /api/admin/staff-teams/:id` | **forbidden** | Your role does not allow you to see staff teams and add them to events. Ask an administrator to change your role. (`teams.view`, platform-wide: Settings → People → Staff teams.) |
 | `POST`/`PUT`/`DELETE /api/admin/staff-teams…` (the team, its members) | **forbidden** | Your role does not allow you to create, edit and delete staff teams. Ask an administrator to change your role. (`teams.manage`, platform-wide.) |
+| `GET`/`POST /api/admin/support…` (the Support queue, a request, an answer, a status) | **forbidden** | Your role does not allow you to answer support cases & enhancements. Ask an administrator to change your role. (`support.manage`, platform-wide. An event admin still raises and follows their own requests under **Get help**, `/api/support`, as anyone signed in to their own account does.) |
+| `GET`/`PUT /api/admin/support-channel` | **forbidden** | Settings → Get help, where requests go: read with `settings.view`, changed with `settings.edit`. |
 | `GET /api/admin/competitions/:id/overview-pulse` | **scoped** | The workspace Overview's live figures; refused to anyone competing in the event, whose Overview then says the live figures are kept off the page while they compete and still shows **Joined** (the roster, never read from this route) and the certificate counts (their other reads stay open: operator ruling, 14 Nov 2026). |
 | `POST /api/admin/competitions/:id/clone` | **scoped** | v8.15.0 — an event they organise; the copy grants them its organiser row. |
 | `GET /api/admin/competitions/:id/export/full` | **scoped** | v8.15.0 — refused to anyone competing in the event. |

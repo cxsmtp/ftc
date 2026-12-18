@@ -3717,6 +3717,50 @@ db.exec(`
   CREATE INDEX IF NOT EXISTS idx_staff_team_members_email ON staff_team_members(email);
 `);
 
+// GET HELP — SUPPORT CASES AND ENHANCEMENT REQUESTS (lib/support.js,
+// routes/support.js). Base CREATEs (fatal). A request belongs to the account
+// that raised it and goes WITH it (ON DELETE CASCADE: deleting a person erases
+// their requests and every message in them). A message names its author by id
+// with no foreign key, so a support-team member's deletion leaves the
+// conversation readable ("a former team member"); names are read live, never
+// stored. Numbers come from `support_counters`, one row per kind, so a deleted
+// request's number is never handed out again. No `DATA_DIR` child.
+db.exec(`
+  CREATE TABLE IF NOT EXISTS support_counters (
+    kind TEXT PRIMARY KEY CHECK(kind IN ('case','enhancement')),
+    last INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE TABLE IF NOT EXISTS support_requests (
+    id           TEXT PRIMARY KEY,
+    kind         TEXT NOT NULL CHECK(kind IN ('case','enhancement')),
+    subject      TEXT NOT NULL,
+    priority     TEXT CHECK(priority IS NULL OR priority IN ('low','normal','high','urgent')),
+    status       TEXT NOT NULL DEFAULT 'new' CHECK(status IN ('new','in_progress','waiting','completed','declined')),
+    requester_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    created_at   TEXT NOT NULL,
+    updated_at   TEXT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS idx_support_requests_requester ON support_requests(requester_id, created_at);
+  CREATE INDEX IF NOT EXISTS idx_support_requests_updated ON support_requests(updated_at);
+  CREATE TABLE IF NOT EXISTS support_messages (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    request_id  TEXT NOT NULL REFERENCES support_requests(id) ON DELETE CASCADE,
+    author_id   TEXT,
+    from_team   INTEGER NOT NULL DEFAULT 0,
+    body        TEXT NOT NULL,
+    created_at  TEXT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS idx_support_messages_request ON support_messages(request_id, id);
+  CREATE TABLE IF NOT EXISTS support_status_history (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    request_id  TEXT NOT NULL REFERENCES support_requests(id) ON DELETE CASCADE,
+    actor_id    TEXT,
+    status      TEXT NOT NULL,
+    created_at  TEXT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS idx_support_status_history_request ON support_status_history(request_id, id);
+`);
+
 // ── Prepared-statement memo (installed AFTER every migration above) ──────────
 //
 // Request code calls `db.prepare(sql)` inline, so the same SQL text was compiled

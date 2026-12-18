@@ -93,10 +93,17 @@ const ROOT = path.join(__dirname, "..");
 // with its wait for the server to come back, and the troubleshooting report).
 // The page: gzip 35569 -> 35679 and brotli 33165 -> 33273 (the same release:
 // measured +110 B gzip and +108 B brotli, the section's markup).
+// Then Get help (support cases and enhancements, the owner's 9.8 plan): the
+// script gzip 385769 -> 391097 and brotli 338300 -> 342891 (measured +5328 B
+// gzip and +4591 B brotli over its base: the requester's dialog with its list,
+// new-request form and conversation, the Support queue and its request dialog,
+// Settings → Get help, the email deep link); the page gzip 35679 -> 36210 and
+// brotli 33273 -> 33793 (measured +531 B gzip and +520 B brotli: the Support
+// pane, its sidebar item and the Settings section).
 const AT_RULING = {
   stylesheet: { gzip: 57673, br: 53783 },
-  page: { gzip: 35679, br: 33273 },
-  script: { gzip: 385769, br: 338300 },
+  page: { gzip: 36210, br: 33793 },
+  script: { gzip: 391097, br: 342891 },
 };
 const BUDGET = Object.fromEntries(Object.entries(AT_RULING).map(([k, v]) =>
   [k, { gzip: Math.ceil(v.gzip * 1.05), br: Math.ceil(v.br * 1.05) }]));

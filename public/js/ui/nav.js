@@ -432,6 +432,9 @@ export function initPlatformNameFit(){
 //   • Account — the built-in superadmin only, once boot() has registered its
 //     `open-builtin-account` action (Settings' Break-glass card);
 //   • Help — everyone (the role's guide; the palette searches it too);
+//   • Get help — a user-backed account acting as itself (getHelpOfferedNav:
+//     features/support.js getHelpOffered's predicate; the server refuses the
+//     built-in superadmin and a session viewing as someone);
 //   • What's new — releaseNotesVisible(), the old sparkle's predicate;
 //   • Sign out — always, last.
 // Every item is a delegated data-action. The menu closes itself SYNCHRONOUSLY
@@ -514,6 +517,9 @@ function _menuItem(action,label,{icon='',detail='',chevron=false,cls='',extra=''
 // The built-in superadmin's Account item opens Settings' Break-glass card, so it
 // appears only once boot() has registered that door with the dispatcher.
 function _actionRegistered(name){ return typeof _actionHandlers[name]==='function'; }
+/** Get help (features/support.js): a user-backed account acting as itself. The
+ *  same predicate as that module's getHelpOffered (nav.js imports no feature module). */
+export function getHelpOfferedNav(){ return !!(S.currentUser&&S.currentUser.id)&&!S.impersonation; }
 /** The view switch's predicate, shared with the command palette. */
 export function viewSwitchOffered(){ return !!(_isAdminTier()&&S.currentUser&&S.currentUser.id); }
 /** The built-in superadmin's Account door, shared with the command palette. */
@@ -542,6 +548,7 @@ function _accountItems(){
 }
 function _helpItems(){
   return _menuItem('help-open','Help',{icon:ICO.helpCircle,tip:'menu.help'})
+    +(getHelpOfferedNav()?_menuItem('open-get-help','Get help',{icon:ICO.lifeBuoy,extra:' aria-haspopup="dialog"',tip:'menu.get-help',tipLabel:'Get help'}):'')
     +(releaseNotesVisible()?_menuItem('release-notes-open',"What's new",{icon:ICO.sparkles}):'');
 }
 function _profileMenuBody(){
@@ -640,6 +647,8 @@ export function buildParticipantNav(){
   // v7.23.3 — the participant builder changes the header too (score pill,
   // verify chip, nav buttons appearing); it was the one builder missing this.
   publishHeaderHeight();
+  // A link from an email meant for this signed-in account (features/support.js).
+  if(workspaceHooks.participantNavBuilt)workspaceHooks.participantNavBuilt();
 }
 
 // ── Unverified-email indicator (v7.2.0) ─────────────────────────────────────
@@ -913,6 +922,7 @@ export const _ADMIN_NAV_ICONS={
   'admin-logs-tab':ICO.fileText,
   'admin-settings-tab':ICO.settings,
   'admin-users-tab':ICO.users,
+  'admin-support-tab':ICO.lifeBuoy,
 };
 
 // RBAC — the permission each sidebar item needs to be worth opening (the
@@ -934,6 +944,8 @@ export const ADMIN_NAV_PERMISSIONS={
   'admin-submissions-tab':'audit.view','admin-analytics-tab':'analytics.view','admin-logs-tab':'audit.raw_logs',
   // Marketing reads every event on the platform (GET /api/admin/analytics/marketing).
   'admin-marketing-tab':'analytics.marketing',
+  // Support reads every request raised on the platform (GET /api/admin/support).
+  'admin-support-tab':'support.manage',
   // Settings opens for ANY of its cards' first reads (operator ruling,
   // 14 Nov 2026): GET /api/admin/settings (settings.view), the platform
   // certificate design (certificates.design), the alerts (ops.alerts), retention
@@ -964,6 +976,7 @@ export const SETTINGS_CARD_PERMISSIONS={
   'recovery-card':['settings.view'],                        // GET /api/admin/recovery + /api/admin/system-health (Restart and the report: ops.recovery, superadmin only)
   'cxone-audit-card':['audit.view'],                         // GET /api/admin/audit (its rows: the Checkmarx One activity)
   'staff-teams-card':['teams.view'],                         // GET /api/admin/staff-teams (its writes: teams.manage, drawn only where the read's can_manage says so)
+  'support-channel-card':['settings.view'],                  // GET /api/admin/support-channel (its write: settings.edit, drawn only where the read's can_edit says so)
 };
 // Is this Settings card offered to the signed-in role? Fails closed until
 // /api/admin/me has said what the role holds (a superadmin holds every card),
@@ -998,7 +1011,7 @@ export function adminCan(perm){
   // tier until the permissions are known (neither item flashes into an event
   // admin's sidebar while /api/admin/me loads): Users & roles, and Marketing,
   // which reads every event.
-  if(perm==='users.view'||perm==='analytics.marketing')return !S.isEventAdmin;
+  if(perm==='users.view'||perm==='analytics.marketing'||perm==='support.manage')return !S.isEventAdmin;
   return true;
 }
 // Decided before `S.permissions` is known from the built-in tiers (a global
@@ -1505,7 +1518,7 @@ export async function toggleAdminView(toAdmin){
 
 // The organiser shell's pane list. The four event-only panes are reached from
 // the EVENT WORKSPACE's own section tabs; Templates from the sidebar.
-export const ADMIN_PANES=['admin-competitions-tab','admin-templates-tab','admin-event-overview-tab','admin-tasks-tab','admin-participants-tab','admin-groups-tab','admin-submissions-tab','admin-audit-tab','admin-rankings-tab','admin-analytics-tab','admin-marketing-tab','admin-event-certs-tab','admin-event-team-tab','admin-event-settings-tab','admin-logs-tab','admin-settings-tab','admin-users-tab'];
+export const ADMIN_PANES=['admin-competitions-tab','admin-templates-tab','admin-event-overview-tab','admin-tasks-tab','admin-participants-tab','admin-groups-tab','admin-submissions-tab','admin-audit-tab','admin-rankings-tab','admin-analytics-tab','admin-marketing-tab','admin-event-certs-tab','admin-event-team-tab','admin-event-settings-tab','admin-logs-tab','admin-settings-tab','admin-users-tab','admin-support-tab'];
 // Panes that exist only inside an event workspace: shown with an event open, never
 // from the sidebar (the workspace's own tab strip is their only door).
 export const WORKSPACE_ONLY_PANES=new Set(['admin-event-overview-tab','admin-event-certs-tab','admin-event-team-tab','admin-event-settings-tab']);
@@ -1516,7 +1529,7 @@ export const adminPaneLoaders=new Map();
 // The workspace's own hooks, registered by features/event-workspace.js:
 // `close()` leaves the workspace (clears the event) before a cross-event page
 // opens, and `sync(tabId)` marks which of its sections is showing.
-export const workspaceHooks={close:null,sync:null,adminNavBuilt:null};
+export const workspaceHooks={close:null,sync:null,adminNavBuilt:null,participantNavBuilt:null};
 
 /**
  * Show one admin pane.

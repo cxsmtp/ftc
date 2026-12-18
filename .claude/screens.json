@@ -1923,6 +1923,92 @@
       "note": "New staff team (a .ws-dialog-overlay built by _stDialog); Rename team is the same dialog."
     },
     {
+      "screen": "admin-support",
+      "status": "pending",
+      "route": "/",
+      "visual_anchor": "#admin-support-tab",
+      "auth": "superadmin",
+      "route_script": "apiLogin superadmin ; fixture supportRequests ; goto / ; waitFor #admin-page ; tab support ; waitFor #sup-queue-body .sup-open",
+      "files": {
+        "markup": {
+          "path": "public/index.html",
+          "grep": "admin-support-tab|sup-queue|sup-filter"
+        },
+        "behaviour": {
+          "path": "public/js/features/support.js",
+          "grep": "export async function loadSupportQueue|export function renderSupportQueue|function _badge"
+        },
+        "styles": {
+          "path": "public/styles.css",
+          "grep": "#admin-support-tab|\\.sup-toolbar|\\.sup-lede|#sup-queue-body"
+        }
+      },
+      "note": "The Support page (sidebar, support.manage): every support case and enhancement request, Open requests by default (fixture supportRequests: a case with an answer and an enhancement)."
+    },
+    {
+      "screen": "support-team-dialog",
+      "status": "pending",
+      "route": "/",
+      "visual_anchor": "#support-team-overlay",
+      "auth": "superadmin",
+      "route_script": "apiLogin superadmin ; fixture supportRequests ; goto / ; waitFor #admin-page ; tab support ; waitFor #sup-queue-body .sup-open ; click #sup-queue-body .sup-open ; waitFor #support-team-overlay .sup-conv",
+      "files": {
+        "markup": null,
+        "behaviour": {
+          "path": "public/js/features/support.js",
+          "grep": "function (_supDialog|_paint|_teamShow|_conversationHtml|_factsHtml)\\b|export async function openSupportRequest"
+        },
+        "styles": {
+          "path": "public/styles.css",
+          "grep": "\\.sup-|\\.ws-dialog"
+        }
+      },
+      "note": "The team's view of one request (a .ws-dialog-overlay built by _supDialog): who raised it, the conversation, an answer box and the status."
+    },
+    {
+      "screen": "get-help-dialog",
+      "status": "pending",
+      "route": "/",
+      "visual_anchor": "#support-overlay",
+      "auth": "participant",
+      "route_script": "apiLogin alice ; fixture supportRequests ; goto / ; waitFor #main-nav .nav-btn ; click #profile-menu-btn ; waitFor #profile-menu-overlay .pm-panel ; click #profile-menu-overlay [data-action=open-get-help] ; waitFor #support-overlay .sup-list",
+      "files": {
+        "markup": null,
+        "behaviour": {
+          "path": "public/js/features/support.js",
+          "grep": "function (_supDialog|_paint|_helpList|_helpNew|_helpShow|_conversationHtml|_factsHtml|_mailtoHref)\\b|export async function openGetHelp"
+        },
+        "styles": {
+          "path": "public/styles.css",
+          "grep": "\\.sup-|\\.ws-dialog"
+        }
+      },
+      "note": "Get help (account menu): the requester's own requests, New request (case or enhancement) and a request's conversation, all views of one .ws-dialog-overlay built by _supDialog."
+    },
+    {
+      "screen": "settings-support",
+      "status": "pending",
+      "route": "/",
+      "visual_anchor": "#admin-settings-tab .settings-section[data-settings-section=support]",
+      "auth": "superadmin",
+      "route_script": "apiLogin superadmin ; goto / ; waitFor #admin-page ; tab settings ; waitFor #admin-settings-tab ; settings support ; waitFor #support-channel-body .sup-channel",
+      "files": {
+        "markup": {
+          "path": "public/index.html",
+          "grep": "support-channel-card|support-channel-body"
+        },
+        "behaviour": {
+          "path": "public/js/features/support.js",
+          "grep": "export async function loadSupportChannelCard|function _paintChannel"
+        },
+        "styles": {
+          "path": "public/styles.css",
+          "grep": "\\.sup-channel"
+        }
+      },
+      "note": "Settings → System → Get help: where support requests go, the app or an email address."
+    },
+    {
       "screen": "staff-member-dialog",
       "status": "pending",
       "route": "/",
