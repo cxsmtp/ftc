@@ -24,8 +24,11 @@ are hidden there too; download it from the event's **Certificates** section.
 
 Sign in and the admin panel opens automatically. Your account menu — the round
 button at the top right — says **Event Admin** under your name, and holds
-**Switch to Participant View**, **Appearance**, **Profile**, **Help**, **What's
-new** and **Sign out** (the [Admin guide](admin.md#your-account-menu) describes it).
+**Switch to Participant View**, **Appearance**, **Profile**, **Help**, **Get
+help**, **What's new** and **Sign out** (the [Admin guide](admin.md#your-account-menu)
+describes it). **Get help** raises a support case or an enhancement request
+with the platform's support team, as a participant does (the
+[participant guide](participant.md#get-help) describes it).
 
 **Search** beside it (or **Ctrl+K**, **⌘K** on a Mac) finds a page, an action,
 one of your events or a heading of this guide by typing a few letters (the

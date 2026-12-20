@@ -282,6 +282,21 @@ const SCENARIOS = {
     },
   },
 
+  support_request: {
+    what: "a participant raises a support case under Get help (the requester's acknowledgement)",
+    async run() {
+      const sa = await admin();
+      const p = await participant(sa, "support");
+      const c = client();
+      const si = await codeSignIn(c, p.email);
+      expect(si.ok, `code sign-in: ${si.text}`).toBeTruthy();
+      const before = smtp.messages.length;
+      const r = await c.post("/api/support", { kind: "case", subject: "The board stopped moving", text: "My answers are not counted." }, await c.h());
+      expect(r.status, r.text).toBe(201);
+      return { email: p.email, before };
+    },
+  },
+
   email_proof: {
     what: "an address with NO account asks for a code at the entry screen (the address proof)",
     async run() {

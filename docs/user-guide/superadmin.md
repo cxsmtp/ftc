@@ -1447,6 +1447,32 @@ the password again and save.
 
 ---
 
+## Get help
+
+Anyone signed in to their own account raises **support cases** and
+**enhancement requests** from **Get help** in their account menu (the
+[participant guide](participant.md#get-help) describes it). The support team —
+every account whose role holds *Answer support cases & enhancements*
+(`support.manage`; administrators and superadmins, and any custom role of scope
+*every event* given it) — answers them on the **Support** page (the [Admin
+guide](admin.md#support) describes it) and is emailed about each new request
+and each reply. The built-in superadmin account answers requests but cannot
+raise one: it has no address to answer.
+
+**Settings → Get help** chooses **where requests go**:
+
+- **In the app** (the default): people raise and follow requests under Get help;
+- **By email**: Get help opens the person's own email program with a template
+  addressed to the **support email address** you enter, and the app keeps
+  nothing. Use it where the support team works from a mailbox (an offline
+  installation, or support answered by another organisation).
+
+A server can set the same thing before anyone saves it, with the environment
+variables `SUPPORT_MODE` (`portal` or `email`) and `SUPPORT_EMAIL`; a choice
+saved here replaces them, and the card says which is in force. Email mode with
+no usable address keeps requests in the app. Changing it is recorded on the
+Audit page. Regular admins see the card read-only.
+
 ## Default CxOne integration
 
 **Settings → General** holds the platform-wide CxOne credentials.

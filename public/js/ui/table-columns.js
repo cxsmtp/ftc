@@ -910,6 +910,10 @@ export const PLAIN_TABLES = {
   // the chosen team's members, are on screen.
   'staff-teams': { noun: 'team', paged: false, cols: { team: { grow: true }, actions: { sort: false, filter: null } } },
   'staff-team-members': { noun: 'member', paged: false, cols: { member: { grow: true }, default_role: { filter: 'enum' }, account: { filter: 'enum' }, actions: { sort: false, filter: null } } },
+  // The Support queue (features/support.js): every request the filter keeps is
+  // on screen. Priority sorts most urgent first and Updated in time order (each
+  // carries data-sort-value).
+  support: { noun: 'request', paged: false, cols: { request: { grow: true }, kind: { filter: 'enum' }, priority: { filter: 'enum' }, status: { filter: 'enum' }, updated: { filter: 'date' } } },
   'team-leads': { noun: 'lead', paged: false, hidden: ['new_or_returning', 'where_from'], cols: { lead: { grow: true }, signal: { filter: 'enum' }, owner: { filter: 'enum' }, contacted: { sort: false, filter: null } } },
 };
 
