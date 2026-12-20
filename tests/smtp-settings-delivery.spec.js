@@ -22,7 +22,8 @@
 //   • the saved relay boots a server whose environment names none, which then
 //     refuses Remove; with neither, the server starts with mail OFF (owner
 //     decision, 10 Dec 2026; the whole mail-off contract: tests/mail-off.spec.js);
-//   • the relay's health check is reported, with its time.
+//   • the relay's health check is reported, with its time; a saved relay that
+//     fails the check its save starts is replaced by the one that passed (v9.9.0).
 const { test, expect, guardFixedPortSpec, _waitPortFree } = require("./isolated-test");
 const { PORT_BASE } = require("./helpers");
 const { startSmtpCapture } = require("./smtp-capture");
@@ -334,7 +335,7 @@ test("a saved relay starts a server whose environment names none, and Remove is 
   }
 });
 
-test("the relay's health check is reported with its time, and starts over when the relay changes", async () => {
+test("the relay's health check is reported with its time, starts over when the relay changes, and a failing new relay is rolled back", async () => {
   test.setTimeout(120_000);
   const envRelay = await startSmtpCapture({ auth: true });
   const dataDir = tmpDataDir("health");
@@ -345,12 +346,16 @@ test("the relay's health check is reported with its time, and starts over when t
     await expect.poll(async () => (await srv.c.get("/api/admin/smtp-settings")).body.health.state, { timeout: 20000 }).toBe(true);
     const h = (await srv.c.get("/api/admin/smtp-settings")).body.health;
     expect(Number.isFinite(Date.parse(h.checked_at)), `a check time: ${JSON.stringify(h)}`).toBe(true);
-    // Saving a relay that does not answer: the state starts over, then reports the failure.
+    // Saving a relay that does not answer: the state starts over; the save's own
+    // check (lib/connection-guard.js, outside NODE_ENV=test) finds it failing and
+    // puts the environment's relay, which passed, back (v9.9.0), and that one is
+    // checked again.
     const deadPort = PORT_BASE + 175;
     const s = await srv.c.send("PUT", "/api/admin/smtp-settings", { host: "127.0.0.1", port: deadPort, security: "starttls", username: "", sender: APP_SENDER, expectedVersion: null });
     expect(s.status, s.text).toBe(200);
     expect(s.body.health.state, "a new relay has not been checked yet").toBeNull();
-    await expect.poll(async () => (await srv.c.get("/api/admin/smtp-settings")).body.health.state, { timeout: 30000 }).toBe(false);
+    await expect.poll(async () => { const b = (await srv.c.get("/api/admin/smtp-settings")).body; return [b.saved, b.in_use.source, b.health.state]; }, { timeout: 30000 })
+      .toEqual([null, "environment", true]);
   } finally {
     if (srv) await srv.stop();
     await envRelay.close();

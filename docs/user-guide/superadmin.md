@@ -1281,18 +1281,21 @@ for the permissions you gave it.
 
 ## The watchdog
 
-The server watches itself. Every 5 minutes its **watchdog** runs five checks:
+The server watches itself. Every 5 minutes its **watchdog** runs six checks:
 the **database** passed its start-up checks and still takes a write; **outgoing
 email** (the mail server answered its last check; not checked while email is
-off); **disk space** (the data and uploads volumes each have at least 1 GB
+off); **Checkmarx One** (the default API key still signs in; not checked until
+one is set); **disk space** (the data and uploads volumes each have at least 1 GB
 free); **background email** (no certificate, team report or reminder has waited
 over an hour to go out); and **server errors** (fewer than 30 failed requests in
 the last 15 minutes). Settings → About & health → **This server** shows each
 check under **Watchdog**.
 
 When a check fails, the watchdog first tries to fix it, once per problem: it
-reconnects to the mail server, deletes the oldest rotated logs to free space, or
-runs the stuck email now. Then it checks again. Every active superadmin is
+reconnects to the mail server (and, if that does not help, puts back the last
+mail server that worked), puts back the last Checkmarx One key that worked
+(never while Checkmarx One itself is down), deletes the oldest rotated logs to
+free space, or runs the stuck email now. Then it checks again. Every active superadmin is
 emailed:
 
 - **Fixed itself** when the repair worked (at most once every 6 hours for the
@@ -1301,7 +1304,7 @@ emailed:
 - **Working again** when a check that needed attention passes.
 
 Each of these is also on the Audit page. While maintenance mode is on the
-watchdog pauses. It never rolls the server back: on a server set up with the
+watchdog pauses. It never rolls the server's version back: on a server set up with the
 Podman installer, `podman auto-update` does that for a release that does not
 start. When outgoing email itself is the problem, its mail cannot arrive, so
 check About & health. The check interval is `WATCHDOG_EVERY_SECONDS` (default
@@ -1411,9 +1414,25 @@ test but not read the mail server gets the same test on its own **Outbound
 email** card instead.
 
 **Test with these values** sends one message to the address you type, through
-the values in the form, before anything is saved, and shows the server's answer
-if it refuses. **Save** asks first, then sends all email through the new server
-at once, with no restart; mail already on its way finishes on the old one.
+the values in the form, before anything is saved; if the server refuses, a
+**How to fix it** box appears under the form: what went wrong (the address could
+not be found, nothing accepted mail on that port, the password was refused, the
+security setting does not match the port, and so on), what to do, most likely
+fix first, and, folded, what was tried. **Save** asks first, then sends all
+email through the new server at once, with no restart; mail already on its way
+finishes on the old one.
+
+**Connection safety.** Right after a save (or a removal) the card checks the new
+server. If it answers, the card says so. If it does not, and an earlier server
+passed its check, that one is put back at once and the card says so, with the
+**How to fix it** box of what failed; nothing was sent through the failing one.
+If there is no earlier working server to go back to, the new one stays and the
+card shows how to fix it. Every admin sees a one-time notice of a server put
+back, and it is recorded on the Audit page as *Put back the last setting that
+worked*. **Check now** beside **Last check** checks the server in use at any
+time; a failing check shows the box under the facts. A check you run this way
+never puts anything back. The header's **Email** chip shows the same state (see
+the admin guide's *Connection chips*).
 
 ### When no mail server is set: email is off
 
@@ -1482,6 +1501,14 @@ Audit page. Regular admins see the card read-only.
 Set the default API key and group name once and every new event
 inherits them. **This global default is superadmin-only** — regular admins
 can't change the platform-wide credentials in the Settings tab.
+
+The card says **Key saved** once a key is stored, with its tenant, and under it
+whether the key signed in at its last check, with **Check now**. Saving a new key
+checks it at once: if Checkmarx One refuses it and an earlier key passed its
+check, the earlier key is put back, the card says so, and a **How to fix it** box
+explains (expired or revoked, wrong tenant, no access, unreachable). A key is
+never put back because Checkmarx One itself is busy or down. The watchdog checks
+the key every 5 minutes too.
 
 To remove a deleted participant's account from the tenant by itself, the
 platform also needs its key to be able to **view the tenant's clients** (in the

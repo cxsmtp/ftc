@@ -17,6 +17,7 @@ import { refreshAdminBanners, _showIpBanAlert } from "./admin-alerts.js"; // v8.
 import { registerHelpTips } from "../ui/help-tips.js"; // the Settings rows' "?" texts
 import { renderPlatformLookCard } from "./look-admin.js"; // the platform look card (superadmin)
 import { adminCan, settingsCardOffered } from "../ui/nav.js"; // RBAC — the one permission predicate; each Settings card's own (read inside functions only)
+import { fixBoxHtml } from "../ui/fix-box.js"; // v9.9.0 — "How to fix it" under a failed mail server or Checkmarx One check
 import { renderDocMarkdown } from "./help-drawer.js"; // About & health: the newest release notes, through the drawer's own pipeline
 import { releaseNotesVisible, RELEASE_NOTES_DOC } from "./release-notes.js"; // About & health: the release notes, where they are offered
 import { AUDIT_ACTIVITY_LABELS, auditActivityLabel } from "./audit-admin.js"; // CxOne API audit: the Audit page's own wording and keys
@@ -1318,6 +1319,9 @@ export const SETTINGS_HELP_TIPS={
 // username; the server refuses otherwise and says why).
 let _smtpSeq=0;
 let _smtpView=null;
+// v9.9.0 — how the check after a save went (or "checking…"), shown at the top of
+// the card until the card is next loaded from the server.
+let _smtpNote='';
 const _SMTP_SOURCE={app:'Set in the app',environment:'From the server’s environment',default:'Built-in default'};
 const _SMTP_SECURITY={starttls:'STARTTLS (upgrade required)',tls:'TLS from the start (implicit TLS)'};
 function _smtpSourceTag(src){ return `<span class="settings-source">${esc(_SMTP_SOURCE[src]||'')}</span>`; }
@@ -1333,6 +1337,7 @@ export async function loadSmtpCard(){
   const d=await fetchJsonObject('/api/admin/smtp-settings');
   if(seq!==_smtpSeq)return;
   if(!d){ _smtpView=null; renderLoadFailure('smtp-settings-body',{noun:'the mail server settings',retryAction:'smtp-reload'}); return; }
+  _smtpNote='';
   _renderSmtpCard(d);
 }
 function _renderSmtpCard(d){
@@ -1357,7 +1362,8 @@ function _renderSmtpCard(d){
   if(d.password_unreadable){
     h+=`<p class="settings-warning" role="alert">The password saved in the app cannot be read on this server (its key file is not part of backups, so a restore or a move to another server loses it). ${d.in_use&&d.in_use.source==='environment'?'Email is going through the server’s environment settings meanwhile.':'Email is being sent without it and will likely fail.'} ${d.can_edit?'Enter the password again below and save.':'Ask a superadmin to enter it again.'}</p>`;
   }
-  h+=u?`<dl class="settings-facts-list smtp-facts">${rows.map(([k,v,s])=>`<div><dt>${esc(k)}</dt><dd>${esc(v)} ${_smtpSourceTag(s)}</dd></div>`).join('')}<div><dt>Last check</dt><dd class="${health}">${esc(_smtpHealthText(d.health))}</dd></div></dl>`
+  h+=`<div id="smtp-check-note" role="status">${_smtpNote}</div>`;
+  h+=u?`<dl class="settings-facts-list smtp-facts">${rows.map(([k,v,s])=>`<div><dt>${esc(k)}</dt><dd>${esc(v)} ${_smtpSourceTag(s)}</dd></div>`).join('')}<div><dt>Last check</dt><dd class="${health}">${esc(_smtpHealthText(d.health))} <button type="button" class="btn sm secondary smtp-check-now" data-action="connection-check" data-topic="email">Check now</button></dd></div></dl>${d.health&&d.health.state===false?fixBoxHtml(d.health.fix,{id:'smtp-fix'}):''}`
        :'<p class="settings-warning" id="smtp-mail-off">Email is off: no mail server is set, so nothing is being sent (sign-in codes, invitations, certificates and reports wait or go undelivered). Set one below to turn email on, at once and without a restart.</p>';
   // ONE test send for the server in use (POST /api/admin/test-email, ops.email),
   // under its facts and its one relay status (Last check above). The form below
@@ -1391,6 +1397,7 @@ function _renderSmtpCard(d){
   <div class="settings-row"><label for="smtp-password">Password</label><input type="password" id="smtp-password" autocomplete="new-password" maxlength="512" aria-describedby="smtp-password-hint"/><p class="settings-hint" id="smtp-password-hint">${esc(pwHint)} Stored encrypted; never shown again.</p></div>
   <div class="settings-row"><label for="smtp-sender">Sender address</label><input type="email" id="smtp-sender" autocomplete="off" maxlength="254" value="${esc(f.sender||'')}" placeholder="no-reply@example.com"/><p class="settings-hint">The address mail comes from. The name shown is the platform name.</p></div>
   <div class="settings-row"><label for="smtp-test-to">Send a test to</label><input type="email" id="smtp-test-to" autocomplete="off" maxlength="254" placeholder="you@company.com"/><button class="btn secondary" data-action="smtp-test">Test with these values</button></div>
+  <div id="smtp-test-result" role="status"></div>
   <div class="settings-actions"><button class="btn" data-action="smtp-save">Save</button>${d.saved&&d.environment_relay?'<button class="btn danger sm" data-action="smtp-remove">Remove saved settings</button>':''}</div>
   </div></details>`;
   setSafeHtml(body,h);
@@ -1421,8 +1428,14 @@ export async function smtpTest(){
   if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)){ showToast('Enter the address to send the test to.','error'); document.getElementById('smtp-test-to')?.focus(); return; }
   const out=await _smtpSend('POST','/api/admin/smtp-settings/test',{..._smtpFormValues(),to});
   if(!out)return;
+  const res=document.getElementById('smtp-test-result');
+  if(res)setSafeHtml(res,'');
   if(out.r.ok&&out.d&&out.d.ok){ showToast(`Test email sent to ${to} with these settings. They are not saved yet.`,'success'); return; }
-  if(out.r.status===502&&out.d&&out.d.error){ showToast(`The server did not take the test email: ${out.d.error}`,'error'); return; }
+  if(out.r.status===502&&out.d&&out.d.error){
+    showToast('The test email was not sent. See how to fix it under the form.','error');
+    if(res)setSafeHtml(res,fixBoxHtml(out.d.fix,{id:'smtp-test-fix'})||`<p class="settings-warning">${esc(out.d.error)}</p>`);
+    return;
+  }
   _smtpRefused(out.d,out.r.status,'The test email was not sent');
 }
 export async function smtpSave(){
@@ -1431,7 +1444,7 @@ export async function smtpSave(){
   if(!ok)return;
   const out=await _smtpSend('PUT','/api/admin/smtp-settings',{...v,expectedVersion:_smtpView?_smtpView.version:null});
   if(!out)return;
-  if(out.r.ok&&out.d&&out.d.ok){ showToast('Mail server saved. Email now goes through it.','success'); _renderSmtpCard(out.d); refreshAdminBanners(); return; }
+  if(out.r.ok&&out.d&&out.d.ok){ _smtpNote='<p class="settings-help">Saved. Checking the new mail server…</p>'; _renderSmtpCard(out.d); refreshAdminBanners(); await _checkAfterSmtpChange(); return; }
   _smtpRefused(out.d,out.r.status,'The mail server was not saved');
 }
 export async function smtpRemove(){
@@ -1439,8 +1452,49 @@ export async function smtpRemove(){
   if(!ok)return;
   const out=await _smtpSend('DELETE','/api/admin/smtp-settings',{expectedVersion:_smtpView?_smtpView.version:null});
   if(!out)return;
-  if(out.r.ok&&out.d&&out.d.ok){ showToast('Saved mail server removed. Email goes through the environment’s settings.','success'); _renderSmtpCard(out.d); return; }
+  if(out.r.ok&&out.d&&out.d.ok){ _smtpNote='<p class="settings-help">Removed. Checking the environment’s mail server…</p>'; _renderSmtpCard(out.d); await _checkAfterSmtpChange(); return; }
   _smtpRefused(out.d,out.r.status,'The saved mail server was not removed');
+}
+
+// v9.9.0 — CONNECTION SAFETY. Right after a save (or a removal) the card asks the
+// server to check the mail server now as a change (POST /api/admin/connections/
+// check, after_change): one that fails is replaced by the last one that passed,
+// which the card says, with what failed and how to fix it.
+async function _checkAfterSmtpChange(){
+  const d=await postConnectionCheck('email',true);
+  if(!d){ _smtpNote='<p class="settings-warning">The new mail server could not be checked. Press Check now to try again.</p>'; }
+  else if(d.rolled_back){
+    _smtpNote=`<div class="settings-warning conn-rolled-back"><p><strong>The new mail server did not answer its check, so the previous one is back in use.</strong> Nothing was sent through the new one.</p>${fixBoxHtml(d.failed_fix,{id:'smtp-rollback-fix'})}</div>`;
+    showToast('The new mail server failed its check. The previous one is back in use.','error');
+  }
+  else if(d.state==='ok'){ _smtpNote='<p class="settings-help settings-relay-ok">Saved and checked: the mail server answered. Email goes through it now.</p>'; showToast('Mail server saved and checked.','success'); }
+  else if(d.state==='failing'){ _smtpNote='<p class="settings-warning"><strong>Saved, but the mail server did not answer its check.</strong> There is no earlier working server to go back to. See how to fix it below.</p>'; showToast('The mail server is saved but did not answer its check.','error'); }
+  else _smtpNote='';
+  const fresh=await fetchJsonObject('/api/admin/smtp-settings');
+  if(fresh)_renderSmtpCard(fresh);
+  refreshAdminBanners();
+}
+/** POST /api/admin/connections/check; the answer, or null when it failed (toasted). */
+export async function postConnectionCheck(topic,afterChange){
+  try{
+    const r=await fetch('/api/admin/connections/check',{method:'POST',headers:csrfHeaders({'Content-Type':'application/json'}),body:JSON.stringify(afterChange?{topic,after_change:true}:{topic})});
+    const d=await r.json().catch(()=>null);
+    if(!r.ok||!d){ showToast((d&&d.error)||`The check did not run (${r.status}).`,'error'); return null; }
+    return d;
+  }catch(_){ showToast('Could not reach the server — check your connection.','error'); return null; }
+}
+/** "Check now" on a Settings card (data-topic email | cxone). */
+export async function connectionCheckNow(btn){
+  const topic=btn&&btn.dataset?btn.dataset.topic:'';
+  if(topic!=='email'&&topic!=='cxone')return;
+  if(btn)btn.disabled=true;
+  const d=await postConnectionCheck(topic,false);
+  if(btn)btn.disabled=false;
+  if(!d)return;
+  showToast(d.state==='ok'?(topic==='email'?'The mail server answered.':'The Checkmarx One key signed in.'):d.state==='failing'?(topic==='email'?'The mail server did not answer. See how to fix it.':'The Checkmarx One key did not sign in. See how to fix it.'):'Nothing to check.',d.state==='ok'?'success':d.state==='failing'?'error':'info');
+  if(topic==='email'){ _smtpNote=''; const fresh=await fetchJsonObject('/api/admin/smtp-settings'); if(fresh)_renderSmtpCard(fresh); }
+  else _renderCxoneCheck(d);
+  refreshAdminBanners();
 }
 
 // ─── Email: relay status + test send ──────────────────────────────────────────
@@ -1687,17 +1741,40 @@ export function loadCxOneSettings(d){
   keyInput.value='';
   groupInput.value=d.cxone_group_name||'';
   if(d.cxone_configured){
-    setSafeHtml(status, `<div class="cxone-status-banner is-connected">
-      <span class="cxone-status-banner-state">${ICO.check}Connected</span>
+    // v9.9.0 — "Key saved", not "Connected": whether the key works is the
+    // check's to say (#cxone-check, below), never the fact that one is stored.
+    setSafeHtml(status, `<div class="cxone-status-banner is-configured">
+      <span class="cxone-status-banner-state">Key saved</span>
       <span class="cxone-status-banner-meta">Tenant: <strong>${esc(d.cxone_tenant)}</strong></span>
-      <span class="cxone-status-banner-meta">URL: <strong>${esc(d.cxone_base_url)}</strong></span></div>`);
+      <span class="cxone-status-banner-meta">URL: <strong>${esc(d.cxone_base_url)}</strong></span></div>
+      <div id="cxone-check" role="status"></div>`);
     keyInput.placeholder='paste new key to replace';
     removeBtn.style.display='';
+    _loadCxoneCheck();
   }else{
     setSafeHtml(status, '<div class="cxone-status-banner"><span class="cxone-status-banner-state">Not configured</span></div>');
     keyInput.placeholder='Paste API key';
     removeBtn.style.display='none';
   }
+}
+let _cxCheckSeq=0;
+async function _loadCxoneCheck(){
+  const seq=++_cxCheckSeq;
+  const d=await fetchJsonObject('/api/admin/connections');
+  if(seq!==_cxCheckSeq)return;
+  _renderCxoneCheck(d&&d.cxone?d.cxone:null);
+}
+// The key's last check, a Check now button and, failing, how to fix it.
+function _renderCxoneCheck(st,note=''){
+  const el=document.getElementById('cxone-check');
+  if(!el)return;
+  const at=st&&st.checked_at?` (${fmtDt(st.checked_at,'long')})`:'';
+  const words=!st?'The last check could not be read.'
+    :st.state==='ok'?`The key signed in to Checkmarx One at its last check${at}.`
+    :st.state==='failing'?`The key did not sign in to Checkmarx One at its last check${at}.`
+    :'Not checked yet since the server started or the key changed.';
+  const cls=st&&st.state==='ok'?'settings-relay-ok':st&&st.state==='failing'?'settings-relay-bad':'';
+  setSafeHtml(el,`${note}<p class="settings-help cxone-check-line"><span class="${cls}">${esc(words)}</span> <button type="button" class="btn sm secondary" data-action="connection-check" data-topic="cxone">Check now</button></p>${st&&st.state==='failing'?fixBoxHtml(st.fix,{id:'cxone-fix'}):''}`);
 }
 
 export async function saveCxOneSettings(){
@@ -1721,7 +1798,25 @@ export async function saveCxOneSettings(){
   }
   const d=await r.json();
   loadCxOneSettings(d);
-  showToast('Global default CxOne integration saved.','success');
+  if(!keyVal){ showToast('Global default CxOne integration saved.','success'); return; }
+  // v9.9.0 — a new key is checked at once as a change: one that fails is
+  // replaced by the last key that passed, which the card says.
+  ++_cxCheckSeq;
+  _renderCxoneCheck({state:'unknown'},'<p class="settings-help">Saved. Checking the new key…</p>');
+  const c=await postConnectionCheck('cxone',true);
+  if(!c){ _loadCxoneCheck(); return; }
+  if(c.rolled_back){
+    const fresh=await fetchJsonObject('/api/admin/default-cxone');
+    if(fresh)loadCxOneSettings(fresh);
+    ++_cxCheckSeq;
+    _renderCxoneCheck({state:'unknown'},`<div class="settings-warning conn-rolled-back"><p><strong>The new key did not sign in, so the previous key is back in use.</strong></p>${fixBoxHtml(c.fix,{id:'cxone-rollback-fix'})}</div>`);
+    showToast('The new Checkmarx One key failed its check. The previous key is back in use.','error');
+    refreshAdminBanners();
+    return;
+  }
+  _renderCxoneCheck(c);
+  showToast(c.state==='ok'?'Checkmarx One key saved and checked.':'The key is saved but did not sign in. See how to fix it.',c.state==='ok'?'success':'error');
+  refreshAdminBanners();
 }
 
 export async function removeCxOneSettings(){

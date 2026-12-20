@@ -6,6 +6,15 @@ differently and what visible breakage was fixed. A version that changed nothing
 you or a participant would notice is not listed, so the version in the header
 is sometimes newer than the top entry.
 
+## 9.9.0 — 20 December 2026
+
+### New and changed
+
+- **A bad mail server or Checkmarx One key is undone by itself.** For superadmins: a new one that fails its check is replaced by the last one that worked.
+- **How to fix it, in plain words.** For admins: a failed email or Checkmarx One check says what went wrong and what to do, most likely fix first.
+- **Connection chips in the header.** For admins: Email and Checkmarx One show whether they work; press one to check it now.
+- **Told once when a setting is put back.** For admins: a notice says what failed and what is in use again.
+
 ## 9.8.0 — 18 December 2026
 
 ### New and changed

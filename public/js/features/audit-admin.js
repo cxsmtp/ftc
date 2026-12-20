@@ -189,6 +189,7 @@ export const AUDIT_ACTIVITY_LABELS = Object.freeze({
   restored: "Restored",
   resubscribed: "Resubscribed",
   revived: "Reopened",
+  rolled_back: "Put back the last setting that worked",
   role_changed: "Role changed",
   role_created: "Role created",
   role_deleted: "Role deleted",

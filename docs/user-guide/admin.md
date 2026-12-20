@@ -36,6 +36,22 @@ mail is down, an administrator who signs in with a password signs in with it
 as usual; a superadmin can also get in through the built-in break-glass account
 (see the [Superadmin guide](superadmin.md)).
 
+### Connection chips
+
+In Admin View the header shows a chip for **Email** and, once a default
+Checkmarx One key is set, one for **Checkmarx One**. A filled dot means the
+connection answered its last check; a hollow dot means it has not been checked
+since the server started or the setting changed. When a connection is failing
+(or email is off) the chip says so in words, with a red dashed edge. Press a
+chip to see its last check, a **How to fix it** box (what went wrong, what to
+do, most likely fix first, and what was tried) and **Check now**. On a phone
+each chip is just its dot.
+
+When someone changes the mail server or the default Checkmarx One key and the
+new one fails its check, the platform puts the last one that worked back and
+every admin sees a notice once, saying what failed, what is in use again and
+how to fix it. **Got it** dismisses it for you only.
+
 ### Your account menu
 
 Signed in, the header keeps only two controls at its far right: **Search** (see

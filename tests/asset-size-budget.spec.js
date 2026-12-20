@@ -100,10 +100,16 @@ const ROOT = path.join(__dirname, "..");
 // Settings → Get help, the email deep link); the page gzip 35679 -> 36210 and
 // brotli 33273 -> 33793 (measured +531 B gzip and +520 B brotli: the Support
 // pane, its sidebar item and the Settings section).
+// Then connection safety (the owner's 9.9 plan): the script gzip 391097 ->
+// 393900 and brotli 342891 -> 345435 (measured +2803 B gzip and +2544 B brotli
+// over its base: the header's connection chips and their dialog, the one-time
+// rollback notice, the "How to fix it" box, Settings' Check now and its check
+// after a save); the page gzip 36210 -> 36323 and brotli 33793 -> 33895
+// (measured +113 B gzip and +102 B brotli: the chips' mount in the header).
 const AT_RULING = {
   stylesheet: { gzip: 57673, br: 53783 },
-  page: { gzip: 36210, br: 33793 },
-  script: { gzip: 391097, br: 342891 },
+  page: { gzip: 36323, br: 33895 },
+  script: { gzip: 393900, br: 345435 },
 };
 const BUDGET = Object.fromEntries(Object.entries(AT_RULING).map(([k, v]) =>
   [k, { gzip: Math.ceil(v.gzip * 1.05), br: Math.ceil(v.br * 1.05) }]));

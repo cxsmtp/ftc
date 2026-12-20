@@ -40,6 +40,7 @@ const { getPlatformName } = require("../lib/settings");
 const { PLATFORM_VERSION } = require("../lib/config");
 const store = require("../lib/smtp-settings");
 const email = require("../lib/email");
+const guard = require("../lib/connection-guard");
 
 const _NON_SECRET = ["host", "port", "security", "sender"];
 
@@ -76,7 +77,7 @@ function _view(req) {
     password_unreadable: !!(cfg && cfg.password_unreadable),
     environment_relay: !!(cfg && cfg.environment_relay),
     plaintext_allowed: email.smtpPlaintextAllowed(),
-    health: { state: health === true ? true : health === false ? false : null, checked_at: last ? last.at : null },
+    health: { state: health === true ? true : health === false ? false : null, checked_at: last ? last.at : null, ...(health === false && last && last.fix ? { fix: last.fix } : {}) },
     version: store.storedSmtpVersion(db),
     can_edit: canEdit,
   };
@@ -161,7 +162,11 @@ module.exports = function register(app) {
       recordSettingsEvent("smtp", "updated", getAdminIdentity(req), { ...details, ...reqContext(req) });
     });
     runTxnWithMirrorBuffer(() => txn());
-    email.reloadSmtpTransport("settings_saved");
+    // The new relay is checked by the connection guard, which puts the last one
+    // that passed back if this one fails (lib/connection-guard.js; Settings asks
+    // for that check itself and shows how it went).
+    email.reloadSmtpTransport("settings_saved", { probe: false });
+    guard.afterSmtpChange(reqContext(req));
     res.json({ ok: true, ...(_view(req)) });
   });
 
@@ -180,7 +185,8 @@ module.exports = function register(app) {
       recordSettingsEvent("smtp", "cleared", getAdminIdentity(req), { ...reqContext(req) });
     });
     runTxnWithMirrorBuffer(() => txn());
-    email.reloadSmtpTransport("settings_cleared");
+    email.reloadSmtpTransport("settings_cleared", { probe: false });
+    guard.afterSmtpChange(reqContext(req));
     res.json({ ok: true, changed: true, ...(_view(req)) });
   });
 
@@ -207,6 +213,6 @@ module.exports = function register(app) {
       });
     } catch (e) { swallowed("smtp-settings:test-audit", e); }
     if (out.ok) return res.json({ ok: true });
-    res.status(502).json({ ok: false, error: out.error, code: "smtp_test_failed" });
+    res.status(502).json({ ok: false, error: out.error, code: "smtp_test_failed", ...(out.fix ? { fix: out.fix } : {}) });
   });
 };
