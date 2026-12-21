@@ -20,7 +20,7 @@ info:
     - Each operation's `security` is the authority on what it needs. Most require a signed-in session (`sessionAuth`) and, when they change state, a CSRF token as well. The public sign-in and sign-up operations need only the CSRF token, which is bound to the anonymous session cookie GET /api/csrf-token minted, so that cookie must be sent back with it. No GET checks a CSRF token. A few public operations need neither (`security: []`).
 
     - The built-in superadmin password is auto-generated on each server startup and logged to the console. After 10 consecutive failed login attempts **globally** (15-minute sliding window) the password is regenerated and re-logged. The counter is global rather than per-IP, so a distributed brute force can't sit below a per-IP threshold and never trip rotation. A successful login resets the counter. A 10-minute global rotation cooldown caps rotations at six per hour so sustained attacks can't keep the operator chasing a new password.
-  version: 9.8.0
+  version: 9.9.0
   contact:
     name: Hack Arena
 
@@ -10200,7 +10200,107 @@ paths:
           description: "`smtp_test_failed`: the relay refused or could not be reached; `error` is its answer (the password cut out)."
           content:
             application/json:
-              schema: { type: object, additionalProperties: true, properties: { ok: { type: boolean }, error: { type: string }, code: { type: string } } }
+              schema: { type: object, additionalProperties: true, properties: { ok: { type: boolean }, error: { type: string }, code: { type: string }, fix: { $ref: '#/components/schemas/ConnectionFix' } } }
+
+  /api/admin/connections:
+    get:
+      tags: [Admin - Settings]
+      summary: "The mail server's and the default Checkmarx One key's state"
+      security: [{ sessionAuth: [] }]
+      description: >
+        Each connection's last check and, while failing, how to fix it
+        (lib/connection-guard.js). Needs `settings.view`. The same states ride
+        GET /api/admin/alerts for the header's chips.
+      responses:
+        default: { $ref: '#/components/responses/UnexpectedError' }
+        "500": { $ref: '#/components/responses/InternalError' }
+        "429": { $ref: '#/components/responses/TooManyRequests' }
+        "200":
+          description: Both connections
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [email, cxone]
+                properties:
+                  email: { $ref: '#/components/schemas/ConnectionStatus' }
+                  cxone: { $ref: '#/components/schemas/ConnectionStatus' }
+        "400": { $ref: '#/components/responses/QueryParamRepeated' }
+        "401": { $ref: '#/components/responses/Unauthorized' }
+        "403": { $ref: '#/components/responses/Forbidden' }
+
+  /api/admin/connections/check:
+    post:
+      tags: [Admin - Settings]
+      summary: Check the mail server or the default Checkmarx One key now
+      security: [{ sessionAuth: [], csrfHeader: [] }]
+      description: >
+        Checks one connection now and answers its state. Needs `settings.view`.
+        With `after_change` (what Settings asks right after a save), a failure
+        puts the last connection that passed its check back (`rolled_back`, and
+        for email `failed_fix`, what failed): recorded as a `rolled_back` settings
+        event by `system` with the request's context, and shown once to every admin
+        as a notice. Never for Checkmarx One's own outage (429, 5xx). Only a holder
+        of the connection's own permission (`ops.smtp`, `ops.cxone`) may ask
+        `after_change`, re-asked after the check, before any rollback.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [topic]
+              properties:
+                topic: { type: string, enum: [email, cxone] }
+                after_change: { type: boolean }
+      responses:
+        default: { $ref: '#/components/responses/UnexpectedError' }
+        "500": { $ref: '#/components/responses/InternalError' }
+        "429": { $ref: '#/components/responses/TooManyRequests' }
+        "200":
+          description: The state after the check
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: '#/components/schemas/ConnectionStatus' }
+                  - type: object
+                    properties:
+                      topic: { type: string, enum: [email, cxone] }
+                      rolled_back: { type: boolean, description: Present (true) only when the last good connection was put back. }
+                      failed_fix: { $ref: '#/components/schemas/ConnectionFix' }
+        "400": { description: "`connection_topic_invalid` or `connection_check_invalid`." }
+        "401": { $ref: '#/components/responses/Unauthorized' }
+        "403": { description: "`permission_denied` (with `permission`) for `after_change` without the connection's own permission, or a refused CSRF token." }
+        "415": { $ref: '#/components/responses/UnsupportedMediaType' }
+
+  /api/admin/connection-notices/{id}/seen:
+    post:
+      tags: [Admin - Settings]
+      summary: Dismiss a connection notice for this admin
+      security: [{ sessionAuth: [], csrfHeader: [] }]
+      description: >
+        Dismisses one notice of a connection put back, for the calling admin only
+        (others still see it). Needs `ops.alerts`. Not audited: it changes only
+        the admin's own view.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, pattern: '^[0-9a-f]{16}$' } }
+      responses:
+        default: { $ref: '#/components/responses/UnexpectedError' }
+        "500": { $ref: '#/components/responses/InternalError' }
+        "429": { $ref: '#/components/responses/TooManyRequests' }
+        "200":
+          description: Dismissed
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: false, properties: { ok: { type: boolean } } }
+        "400": { $ref: '#/components/responses/BadRequest' }
+        "401": { $ref: '#/components/responses/Unauthorized' }
+        "403": { $ref: '#/components/responses/CsrfRefused' }
+        "404": { description: "`connection_notice_not_found`." }
+        "415": { $ref: '#/components/responses/UnsupportedMediaType' }
 
   /metrics:
     get:
@@ -18921,6 +19021,17 @@ paths:
                       `held + needs_attention + given_up + unmarked` of GET
                       /api/admin/cxone/withdrawals). Rows the runner is still retrying on
                       its own are not counted.
+                  connections:
+                    type: object
+                    additionalProperties: false
+                    description: "The header's connection chips (lib/connection-guard.js). `fix` only for a caller holding `settings.view`."
+                    properties:
+                      email: { $ref: '#/components/schemas/ConnectionStatus' }
+                      cxone: { $ref: '#/components/schemas/ConnectionStatus' }
+                  connection_notices:
+                    type: array
+                    description: Connections the server put back that this admin has not dismissed, newest first.
+                    items: { $ref: '#/components/schemas/ConnectionNotice' }
         "400": { $ref: '#/components/responses/QueryParamRepeated' }
         "401": { description: Not authenticated }
         "403": { description: Not an admin }
@@ -21292,8 +21403,62 @@ components:
           properties:
             state: { type: boolean, nullable: true }
             checked_at: { type: string, format: date-time, nullable: true }
+            fix: { $ref: '#/components/schemas/ConnectionFix' }
         version: { type: string, nullable: true }
         can_edit: { type: boolean }
+    ConnectionFix:
+      type: object
+      additionalProperties: false
+      description: >-
+        "How to fix it" (lib/troubleshoot.js): a connection failure explained. Never
+        holds a password, username or API key. Sent only while the connection is
+        failing, and only to a reader of Settings.
+      required: [topic, code, problem, steps, facts]
+      properties:
+        topic: { type: string, enum: [email, cxone] }
+        code:
+          type: string
+          description: "email: mail_off, dns, refused, timeout, tls_required, tls_mismatch, tls_certificate, auth, auth_required, sender_refused, unknown. cxone: invalid_key, key_refused, forbidden, tenant_not_found, service_busy, dns, unreachable, tls_certificate, unknown."
+        problem: { type: string, description: One sentence saying what went wrong. }
+        steps: { type: array, items: { type: string }, description: "What to do, the most likely fix first." }
+        facts:
+          type: array
+          description: What was tried (server, port, security, whether a username is set, the server's reply; for a key its sign-in host and tenant).
+          items: { type: object, additionalProperties: false, properties: { label: { type: string }, value: { type: string } } }
+    ConnectionStatus:
+      type: object
+      additionalProperties: false
+      description: One connection's state (lib/connection-guard.js). `fix` only while failing, and only to a reader of Settings.
+      required: [state, checked_at]
+      properties:
+        state:
+          type: string
+          enum: [ok, failing, off, unknown, not_set]
+          description: "`off`: email only, no mail server set. `not_set`: Checkmarx One only, no default key. `unknown`: not checked since the server started or the setting changed."
+        checked_at: { type: string, format: date-time, nullable: true }
+        fix: { $ref: '#/components/schemas/ConnectionFix' }
+    ConnectionNotice:
+      type: object
+      additionalProperties: false
+      description: >-
+        A connection the server put back because a new one failed its check
+        (lib/connection-guard.js). Shown once to each admin. For a caller without
+        `settings.view` only `id`, `at` and `topic` are sent.
+      required: [id, at, topic]
+      properties:
+        id: { type: string, pattern: '^[0-9a-f]{16}$', description: "Pass to POST /api/admin/connection-notices/{id}/seen." }
+        at: { type: string, format: date-time }
+        topic: { type: string, enum: [email, cxone] }
+        reason: { type: string, enum: [check_after_save, watchdog] }
+        from:
+          type: object
+          additionalProperties: true
+          description: "What failed: for email its source, host, port, security and sender; for Checkmarx One its tenant."
+        to:
+          type: object
+          additionalProperties: true
+          description: "What came back, in the same shape (source `environment` for the server's own mail settings)."
+        fix: { allOf: [{ $ref: '#/components/schemas/ConnectionFix' }], nullable: true }
     PlatformLook:
       type: object
       additionalProperties: true

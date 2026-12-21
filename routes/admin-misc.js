@@ -31,6 +31,8 @@ const { competitorEditDenied } = require("../lib/staff-compete");
 const { actorPermissions, roleIdsOfClass } = require("../lib/rbac");
 const { validateBody } = require("../lib/validate");
 const { findUserByAddress } = require("../lib/account-lookup");
+const connectionGuard = require("../lib/connection-guard");
+const { alertsView: connectionAlertsView, actorKey: connectionActorKey } = connectionGuard;
 
 // CAN THIS READER TAKE THE ALERT'S ADVICE? The copy tells the reader to put the
 // address in the event's "Trusted network IPs" and save, which is the event PUT:
@@ -105,6 +107,12 @@ app.get("/api/admin/alerts", requireAdmin, (req, res) => {
     // first tick after a save.
     mail_configured: mailConfigured(),
     ...(req.session.isSuperAdmin ? { cxone_withdrawals_attention: cxOneWithdrawalAttentionCount() } : {}),
+    // v9.9.0 — connection safety (lib/connection-guard.js), on this poll too: the
+    // header's Email and Checkmarx One chips, and the one-time notice of a
+    // connection the server put back. What failed and the "How to fix it" box
+    // name the mail server and the key's tenant, which Settings shows only to a
+    // reader of Settings, so only such a reader is sent them.
+    ...connectionAlertsView({ canReadSettings: perms.has("settings.view"), actorKey: connectionActorKey(req) }),
   });
 });
 
@@ -430,7 +438,11 @@ app.put("/api/admin/default-cxone", requireAdmin, requireSuperAdmin, csrfProtect
     }
     if (Object.keys(changes).length) recordSettingsEvent("default_cxone", "updated", adminId, { ...changes, ...reqContext(req) });
   });
+  const keyBefore = db.prepare("SELECT value FROM settings WHERE key='default_cxone_api_key'").get()?.value || "";
   try { runTxnWithMirrorBuffer(() => defaultCxoneTxn()); } catch (e) { if (e.userError) return res.status(400).json({ error: e.error }); throw e; }
+  // v9.9.0 — a new key is checked by the connection guard, which puts the last
+  // key that passed back if this one fails (lib/connection-guard.js).
+  if ((db.prepare("SELECT value FROM settings WHERE key='default_cxone_api_key'").get()?.value || "") !== keyBefore) connectionGuard.afterCxOneChange(reqContext(req));
   const apiKey = db.prepare("SELECT value FROM settings WHERE key='default_cxone_api_key'").get()?.value || "";
   const cfg = decodeCxOneApiKey(apiKey);
   const grp = db.prepare("SELECT value FROM settings WHERE key='default_cxone_group_name'").get()?.value || "";

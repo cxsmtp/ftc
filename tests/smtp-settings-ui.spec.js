@@ -92,7 +92,8 @@ test("a superadmin tests, saves and removes the server from the form; the passwo
   const t = await testAnswer;
   expect(t.status(), "the dead relay refuses the test").toBe(502);
   expect(JSON.parse(t.request().postData() || "{}"), "the UNSAVED values were sent").toMatchObject({ host: "127.0.0.1", port: "9", sender: "ui-sender@acme.test", to: "ui-test@acme.test" });
-  await expect(page.locator(".toast").last()).toContainText("did not take the test email");
+  await expect(page.locator(".toast").last()).toContainText("The test email was not sent");
+  await expect(page.locator("#smtp-test-fix"), "how to fix it, under the form").toHaveAttribute("data-fix-code", "refused");
   await expect(fact(page, "Sender address"), "nothing was saved").toContainText("From the server’s environment");
 
   // Save: confirmed, then the card shows the saved server as set in the app.

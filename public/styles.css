@@ -3750,6 +3750,22 @@ html[data-theme="light"] .help-drawer-body th{background:var(--surface2)}
 #admin-settings-tab .settings-alert-row>span{min-width:0;overflow-wrap:anywhere}
 #admin-settings-tab .settings-relay-bad{color:var(--danger)}
 #admin-settings-tab .settings-relay-ok{color:var(--ok)}
+/* v9.9.0 — "HOW TO FIX IT" (ui/fix-box.js): what went wrong, the steps (most
+   likely first) and, folded, what was tried. In Settings, the chips' dialog and
+   the rollback notice alike. */
+.fix-box{margin:12px 0;padding:12px 16px;border:1px solid var(--border);border-left:4px solid var(--danger);border-radius:var(--r-m);background:var(--surface-2);color:var(--text);text-align:left}
+.fix-box .fix-problem{margin:0 0 8px;font-weight:var(--fw-semibold)}
+.fix-box .fix-heading{margin:8px 0 4px;font-size:var(--fs-13);font-weight:var(--fw-semibold);color:var(--text-2)}
+.fix-box .fix-steps{margin:0;padding-left:20px}
+.fix-box .fix-steps li{margin:4px 0}
+.fix-box .fix-facts{margin-top:8px;font-size:var(--fs-13);color:var(--text-2)}
+.fix-box .fix-facts summary{cursor:pointer;min-height:24px}
+.fix-box .fix-facts dl{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px 16px;margin:8px 0 0}
+.fix-box .fix-facts dt{color:var(--muted)}
+.fix-box .fix-facts dd{margin:0;overflow-wrap:break-word;color:var(--text)}
+.conn-rolled-back p{margin:0 0 4px}
+#admin-settings-tab .smtp-check-now{display:flex;margin:8px 0 0}
+#admin-settings-tab .cxone-check-line .btn{margin-left:8px;vertical-align:middle}
 /* A list of facts, one per line (each a <div> holding its dt and dd): the
    label in the forms' label column, the value beside it; on a phone the value
    goes under its label. The plain .settings-facts above is a two-column grid of
@@ -6084,6 +6100,32 @@ html.app-header-hint #app #app-header:not(.is-app) #platform-version{display:non
 #app #app-header.is-app h1,html.app-header-hint #app #app-header:not(.is-app) h1{order:0;min-height:44px}
 #app #app-header.is-app #header-timer,#app #app-header.is-app #header-day,#app #app-header.is-app #header-late-entry{order:1}
 #app #app-header.is-app #verify-indicator,#app #app-header.is-app #header-score{order:2}
+/* v9.9.0 — CONNECTION CHIPS (features/admin-alerts.js _renderConnectionChips):
+   Email and Checkmarx One in the admin header, after the live chips and before
+   "?". A dot carries the colour; the state is also in words whenever it is not
+   working, so colour is never the only signal. 44 px tall, like the account
+   button beside them. On a phone the names go to screen readers only and each
+   chip is its dot, in a 44 px square. */
+.conn-chips{display:flex;align-items:center;gap:6px}
+.conn-chips[hidden]{display:none}
+#app #app-header.is-app #conn-chips{order:3}
+.conn-chip{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 12px;border:1px solid var(--border);border-radius:var(--pill-radius);
+  background:var(--surface);color:var(--text-2);font-size:var(--fs-13);font-weight:var(--fw-semibold);white-space:nowrap;cursor:pointer;
+  transition:background-color var(--duration-fast) var(--ease-out),border-color var(--duration-fast) var(--ease-out)}
+@media(hover:hover){.conn-chip:hover{background:var(--surface-3);color:var(--text)}}
+.conn-chip:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.conn-dot{width:10px;height:10px;border-radius:50%;flex:0 0 auto;background:var(--muted)}
+.conn-chip[data-state="ok"] .conn-dot{background:var(--ok)}
+.conn-chip[data-state="failing"],.conn-chip[data-state="off"]{border-color:var(--danger);border-style:dashed;color:var(--danger)}
+.conn-chip[data-state="failing"] .conn-dot,.conn-chip[data-state="off"] .conn-dot{background:var(--danger)}
+.conn-chip[data-state="unknown"] .conn-dot{background:transparent;box-shadow:inset 0 0 0 2px var(--muted)}
+.conn-chip-state{font-weight:var(--fw-regular)}
+.conn-chip-state::before{content:"· "}
+@media(max-width:600px){
+  .conn-chip{min-width:44px;padding:0;justify-content:center}
+  .conn-chip-label,.conn-chip-state{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}
+}
+@media(forced-colors:active){.conn-dot{forced-color-adjust:none;background:CanvasText}.conn-chip[data-state="unknown"] .conn-dot{background:Canvas;box-shadow:inset 0 0 0 2px CanvasText}}
 #app #app-header.is-app #help-slot,html.app-header-hint #app #app-header:not(.is-app) #help-slot{order:4;display:flex}
 #app #app-header.is-app #profile-menu-btn{order:5}
 #app #app-header.is-app:not(:has(#main-nav:not(:empty))){padding-bottom:8px}

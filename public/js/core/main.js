@@ -10,7 +10,7 @@ import { installFetchInterceptor, installSessionSync, loadCsrfToken } from "./ap
 import { _actionHandlers, _changeHandlers, _inputHandlers, registerAction, registerChange, registerInput, _enableSortableA11y, _syncTogglePressed } from "./dispatcher.js";
 import { setSafeHtml } from "./trusted-types.js";
 import { COUNTRY_TZ, autoDetectCountryTz, updateTimezones, autoFillDialCode } from "./../data/country-tz.js";
-import { _ackAdminAlert, _ackAdminAlertGlobal, startAdminAlertPoll } from "./../features/admin-alerts.js";
+import { _ackAdminAlert, _ackAdminAlertGlobal, startAdminAlertPoll, openConnectionChip } from "./../features/admin-alerts.js";
 import { _analyticsClosePicker, _analyticsParseLocalDate, _analyticsRowCharts, _analyticsScheduleRefetch, _analyticsState, _anEffectiveSort, _anSyncSortHeaders, _tagClearHandler, _tagModeHandler, _tagToggleHandler, exportAnalyticsCsv, renderAnalyticsFilterBar, renderAnalyticsTable } from "./../features/analytics-admin.js";
 import { _autoFillCityFromTz, leaveJoinedEvent, checkInvitation, confirmParticipantViewProfile, doLogin, doLogout, doRegister, openProfileCompletionGate, openProfileEditor, saveProfile, selectAvatar, toggleJobFunctionOther, updateProfileTimezones, signinCodeRedeem, signinCodeRestart, signinCodeResend, syncLoginEmailHint, loginCodeInstead, openSignInMethodDialog, saveSignInMethod, savePasswordPrompt, keepCodesPrompt, registerCancel, paintRegLocation, regLocationChange, paintCsrfBusy, _paintCodeCells } from "./../features/auth.js";
 import { _renderTaskFormAttachments, tfAddChoice, tfRemoveChoice, tfSetChoiceText, tfSetChoiceCorrect, tfSyncAnswerType, tfAddExtraAnswer, tfRemoveExtraAnswer, tfSetExtraAnswer, _closeAttachPicker, _deleteSavedAttachment, _deleteStagingAttachment, _openAttachPicker, _renameSavedAttachment, _renameStagingAttachment, _uploadAttachmentNow,  assignPickedTasks, challengeBulkAssignExecute, challengesBulkAssign, toggleAllChallenges, toggleChallengeSelection, closeTaskForm, closeTaskPreview, deleteAllFeedback, deleteFeedback, deleteTask, editTask, loadAdminTasks, openAddTasksToCompetition, openAssignTaskToComps, openAttemptGrant, openTaskForm, publishTask, recalculateTaskScores, revealSealedAnswer, removeTaskFromComp, renderAdminTasks, restoreTaskVersion, saveTask, saveTaskCompAssignments, sortAdminTasks, toggleTaskDiffFilter, toggleTaskLock, toggleTaskStateFilter, toggleTaskStatusFilter, toggleTaskVisibility, updateAssignSaveBtn, updateTaskPickerCount, viewTaskAsParticipant } from "./../features/challenges-admin.js";
@@ -870,6 +870,7 @@ function boot() {
   // v8.12.7 — Checkmarx One account removals (superadmin card + header banner).
   registerAction('cxone-withdrawals-review',   () => openCxoneWithdrawalsReview());
   registerAction('open-email-settings',        () => _ns22.openEmailSettings());
+  registerAction('connection-chip',            (e, el) => openConnectionChip(el)); // v9.9.0 — the header's Email and Checkmarx One chips
   registerAction('cxone-withdrawals-reload',   () => loadCxoneWithdrawals());   // one caller, no poll
   registerAction('cxone-withdrawal-retry',     (e, el) => retryCxoneWithdrawal(el.dataset.id, false));
   registerAction('cxone-withdrawal-override',  (e, el) => retryCxoneWithdrawal(el.dataset.id, true));
@@ -893,6 +894,7 @@ function boot() {
   registerAction('smtp-reload',                () => _ns22.loadSmtpCard());        // one caller, no poll
   registerAction('smtp-test',                  () => _ns22.smtpTest());
   registerAction('smtp-save',                  () => _ns22.smtpSave());
+  registerAction('connection-check',           (e, el) => _ns22.connectionCheckNow(el));
   registerAction('smtp-remove',                () => _ns22.smtpRemove());
   registerAction('settings-retention-reload',  () => _ns22.loadRetentionCard());   // one caller, no poll
   registerAction('settings-alerts-reload',     () => _ns22.loadAlertsCard());      // one caller, no poll

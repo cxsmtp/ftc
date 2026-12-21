@@ -3974,6 +3974,26 @@ if (process.env.NODE_ENV === "test") {
       res.json({ ok: true, ...out });
     } catch (e) { res.status(500).json({ error: e.message }); }
   });
+  // Connection safety (lib/connection-guard.js), which never runs by itself under
+  // test: check one connection now, as Settings' check after a save does
+  // (`afterChange`), or as the watchdog's repair (`repair`, Checkmarx One).
+  // Checkmarx One cannot be reached from a test (its sign-in host is allow-listed
+  // to checkmarx.net), so `{simulate: {status} | {error}}` stands in for the
+  // identity server's answer; email always probes the relay for real.
+  // `{recheckDenies:true}` stands in for an admin who lost the right during the
+  // check (the route's re-asked adminAuthzDenied): nothing is rolled back.
+  app.post("/api/test/connection-check", express.json(), async (req, res) => {
+    try {
+      const b = req.body || {};
+      const guard = require("./lib/connection-guard");
+      const sim = b.simulate && typeof b.simulate === "object" && !Array.isArray(b.simulate) ? b.simulate : null;
+      if (b.reset === true) guard._resetForTest();
+      const out = b.topic === "cxone"
+        ? await guard.checkCxOne({ afterChange: b.afterChange === true, repair: b.repair === true, ...(sim ? { tokenCheck: async () => ({ ...sim }) } : {}), ...(b.recheckDenies === true ? { recheck: () => false } : {}) })
+        : await guard.checkSmtp({ afterChange: b.afterChange === true, ...(b.recheckDenies === true ? { recheck: () => false } : {}) });
+      res.json({ ok: true, ...out });
+    } catch (e) { res.status(500).json({ error: e.message }); }
+  });
   // Run the SIGTERM drain, `gracefulShutdown` (end of this file), which no signal
   // reaches under NODE_ENV=test: the workers stop starting work at once (a mail
   // pass finishes the send it is on, then stops), the drain waits for them, the
@@ -6177,6 +6197,7 @@ const _watchdog = _watchdogLib.createWatchdog({
     writeHeartbeat: () => db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('watchdog_heartbeat_at', ?)").run(now().toISOString()),
     mailConfigured,
     smtpHealthy,
+    checkCxOne: () => require("./lib/connection-guard").checkCxOne(),
     dirs: () => [DATA_DIR, UPLOADS_DIR],
     freeBytes: (dir) => { const f = _freeSpaceBytes(dir); return f ? f.free : null; },
     now,
@@ -6186,7 +6207,15 @@ const _watchdog = _watchdogLib.createWatchdog({
       || db.prepare("SELECT 1 FROM email_reminders WHERE sent=0 AND claimed_at IS NULL AND send_at < ? LIMIT 1").get(iso)),
   }),
   repairs: {
-    mail: () => require("./lib/email").reconnectSmtpNow("watchdog"),
+    // A fresh pool first; still failing, the last mail server that passed comes
+    // back (lib/connection-guard.js), and is checked.
+    mail: async () => {
+      const email = require("./lib/email");
+      if (await email.reconnectSmtpNow("watchdog") !== false) return;
+      const last = email.smtpLastCheck();
+      if (require("./lib/connection-guard").rollBackSmtp("watchdog", last && last.fix).rolled_back) await email.probeSmtpNow("rolled_back");
+    },
+    cxone: () => require("./lib/connection-guard").checkCxOne({ repair: true }),
     disk: () => runLogRetentionCleanup(),
     queues: async () => {
       await runCertificateDispatch();
@@ -6223,6 +6252,10 @@ require("./routes/admin-misc")(app, { isHealthy: _instanceInService,
 // Settings → Email (SMTP): the mail relay in force, saved in the app or from the
 // environment (routes/smtp-settings.js).
 require("./routes/smtp-settings")(app);
+// v9.9.0 — connection safety: the mail server and the default Checkmarx One key
+// keep their last known good value and roll back to it (lib/connection-guard.js).
+require("./lib/connection-guard").install();
+require("./routes/connections")(app);
 
 // ── Admin participants ──────────────────────────────────────────────────────
 
@@ -11198,7 +11231,7 @@ portCheck.once('listening', () => {
       // boot in maintenance resumes them once it is lifted. Not under test — the
       // shared server never calls a realm.
       if (process.env.NODE_ENV !== "test") startCxOneProvisionResume({ isHealthy: _instanceInService });
-      startWatchdog(); // lib/watchdog.js: five checks every 5 minutes (not under test)
+      startWatchdog(); // lib/watchdog.js: six checks every 5 minutes (not under test)
     });
     _httpServer.keepAliveTimeout = 65_000;
     _httpServer.headersTimeout   = 66_000;

@@ -25,6 +25,7 @@ import { showToast } from "../ui/toast.js";
 import { esc, fmtDt } from "../ui/format.js";
 import { ICO } from "../ui/icons.js";
 import { adminCan, settingsCardOffered } from "../ui/nav.js"; // RBAC — the one permission predicate (read inside functions only)
+import { fixBoxHtml } from "../ui/fix-box.js"; // v9.9.0 — "How to fix it" in the chips' dialog and the rollback notice
 
 // 20 s. The block lasts 15 minutes, so this is fast enough that an admin who is
 // already looking at the panel learns about it while it still matters, and slow
@@ -66,6 +67,7 @@ export function startAdminAlertPoll(){
 export function stopAdminAlertPoll(){
   if(_alertMon.pollHandle)clearInterval(_alertMon.pollHandle);
   _alertMon.pollHandle=null;
+  _renderConnectionChips(null);
   // Tear the overlay down too. Every caller of this is the end of the session
   // (logout, forced sign-out), and an admin-only dialog left floating over a
   // dead session has nothing left to act on.
@@ -109,6 +111,92 @@ export function _renderSmtpBanner(healthy,configured){
   }
   setSafeHtml(el,`${ICO.alertTriangle}<div><strong>Email delivery is failing.</strong> The last check of the mail server did not succeed, so verification, invitation and sign-in messages may not be arriving. Participants who are waiting for an email will need another way in — check the mail server settings, or, for someone signing in for the first time, use <em>Show sign-in code</em> on their row.</div>`);
   el.hidden=false;
+}
+
+// v9.9.0 — CONNECTION CHIPS. The header's Email and Checkmarx One chips, drawn
+// from this poll's `connections` (lib/connection-guard.js alertsView): a dot and
+// the connection's name, and the state in words whenever it is failing or off
+// (so colour is never the only signal; a hollow dot is "not checked yet"). The
+// Checkmarx One chip shows only once a default key is set. A chip opens a dialog with its last check, the "How to fix
+// it" box (sent to a reader of Settings only) and Check now. Mounted statically
+// (#conn-chips) so no pane loader can destroy it; repainted only when what it
+// says changed, so a keyboard user's focus on a chip survives the 20 s tick, and
+// a repaint under focus puts it back on the same connection's chip.
+const _CONN_NAMES={email:'Email',cxone:'Checkmarx One'};
+const _CONN_WORDS={ok:'working',failing:'not working',off:'off',unknown:'not checked yet',not_set:'not set up'};
+let _connLast=null;
+export function _renderConnectionChips(conns){
+  const el=document.getElementById('conn-chips');
+  if(!el)return;
+  if(!conns||typeof conns!=='object'){ _connLast=null; el.hidden=true; setSafeHtml(el,''); delete el.dataset.sig; return; }
+  _connLast=conns;
+  const show=['email','cxone'].filter(t=>conns[t]&&(t==='email'||conns[t].state!=='not_set'));
+  const sig=show.map(t=>`${t}:${conns[t].state}`).join('|');
+  if(!el.hidden&&el.dataset.sig===sig)return;
+  el.dataset.sig=sig;
+  if(!show.length){ el.hidden=true; setSafeHtml(el,''); return; }
+  const focused=el.contains(document.activeElement)?document.activeElement.dataset.topic:null;
+  setSafeHtml(el,show.map(t=>{
+    const st=String(conns[t].state||'unknown');
+    const words=_CONN_WORDS[st]||_CONN_WORDS.unknown;
+    // Words on the chip only when something is wrong; otherwise the dot's
+    // shape (filled: working, hollow: not checked yet) and the name, which
+    // carries the state for a screen reader.
+    const bad=st==='failing'||st==='off';
+    const shown=bad?`<span class="conn-chip-state">${esc(words)}</span>`:'';
+    return `<button type="button" class="conn-chip" data-state="${esc(st)}" data-topic="${esc(t)}" data-action="connection-chip"><span class="conn-dot" aria-hidden="true"></span><span class="conn-chip-label">${esc(_CONN_NAMES[t])}</span>${shown}<span class="sr-only"> — ${bad?'':esc(words)+', '}show details</span></button>`;
+  }).join(''));
+  el.hidden=false;
+  if(focused)el.querySelector(`.conn-chip[data-topic="${focused==='cxone'?'cxone':'email'}"]`)?.focus();
+}
+export async function openConnectionChip(btn){
+  const t=btn&&btn.dataset?btn.dataset.topic:'';
+  if(!_CONN_NAMES[t]||!_connLast||!_connLast[t])return;
+  const st=_connLast[t];
+  const at=st.checked_at?fmtDt(st.checked_at,'long'):null;
+  const where=t==='email'?'Settings → Email (SMTP)':'Settings → General → Default Checkmarx One integration';
+  const line=st.state==='ok'?`Working: it answered its last check${at?` (${esc(at)})`:''}.`
+    :st.state==='failing'?`Not working: it did not answer its last check${at?` (${esc(at)})`:''}.`
+    :st.state==='off'?'Off: no mail server is set, so nothing is being sent.'
+    :'Not checked yet since the server started or the setting changed.';
+  const canCheck=adminCan('settings.view');
+  const msg=`<p>${line}</p>${st.state==='failing'?(fixBoxHtml(st.fix)||'<p>Ask an administrator who can open Settings to look at it.</p>'):''}<p class="settings-hint">${esc(t==='email'?'The mail server':'The default Checkmarx One key')} is set in ${esc(where)}.</p>`;
+  const ok=await showModal({title:_CONN_NAMES[t],message:msg,confirmText:canCheck&&st.state!=='off'?'Check now':'Close',confirmClass:'',cancelText:canCheck&&st.state!=='off'?'Close':null});
+  if(!ok||!canCheck||st.state==='off')return;
+  let d=null;
+  try{
+    const r=await fetch('/api/admin/connections/check',{method:'POST',headers:csrfHeaders({'Content-Type':'application/json'}),body:JSON.stringify({topic:t})});
+    d=await r.json().catch(()=>null);
+    if(!r.ok||!d){ showToast((d&&d.error)||`The check did not run (${r.status}).`,'error'); return; }
+  }catch(_){ showToast('Could not reach the server — check your connection.','error'); return; }
+  showToast(d.state==='ok'?`${_CONN_NAMES[t]}: working.`:d.state==='failing'?`${_CONN_NAMES[t]}: not working. Open the chip for how to fix it.`:`${_CONN_NAMES[t]}: nothing to check.`,d.state==='ok'?'success':d.state==='failing'?'error':'info');
+  refreshAdminBanners();
+}
+
+// v9.9.0 — the ONE-TIME NOTICE of a connection the server put back (a new mail
+// server or Checkmarx One key failed its check, so the last one that passed is
+// in use again). Shown once to each admin, oldest first, one at a time, never in
+// front of another dialog; Got it dismisses it for this admin only.
+let _noticeOpen=false;
+async function _showConnectionNotice(list){
+  if(_noticeOpen||!Array.isArray(list)||!list.length)return;
+  if(window._modalEscStack&&window._modalEscStack.length)return;
+  const n=list[list.length-1];
+  if(!n||typeof n.id!=='string')return;
+  _noticeOpen=true;
+  try{
+    const what=n.topic==='cxone'?'Checkmarx One key':'mail server';
+    let detail='';
+    if(n.topic==='email'&&n.from&&n.to){
+      const name=(r)=>r.source==='environment'||!r.host?'the server’s own settings':`${r.host}${r.port?':'+r.port:''}`;
+      detail=`<p><strong>${esc(name(n.from))}</strong> did not answer, so email goes through <strong>${esc(name(n.to))}</strong> again.</p>`;
+    }else if(n.topic==='cxone'&&n.from&&n.to){
+      detail=`<p>The key for tenant <strong>${esc(n.from.tenant||'unknown')}</strong> did not sign in, so the key for tenant <strong>${esc(n.to.tenant||'unknown')}</strong> is in use again.</p>`;
+    }
+    const when=n.at?fmtDt(n.at,'long'):'';
+    await showModal({title:`The previous ${what} is back in use`,message:`<p>A new ${esc(what)} failed its check${when?` (${esc(when)})`:''}, so the platform put back the last one that worked.</p>${detail}${fixBoxHtml(n.fix)}`,confirmText:'Got it',confirmClass:'',cancelText:null});
+    try{ await fetch(`/api/admin/connection-notices/${encodeURIComponent(n.id)}/seen`,{method:'POST',headers:csrfHeaders()}); }catch(_){ /* shown again next tick: harmless */ }
+  }finally{ _noticeOpen=false; }
 }
 
 // v8.12.7 — Checkmarx One account removals that need a superadmin's decision.
@@ -155,6 +243,7 @@ export async function refreshAdminBanners(){
   if(!d||typeof d!=='object')return;
   _renderSmtpBanner(d.smtp_healthy,d.mail_configured);
   _renderCxoneWithdrawalBanner(d.cxone_withdrawals_attention);
+  _renderConnectionChips(d.connections);
 }
 
 export async function _adminAlertTick(){
@@ -173,7 +262,7 @@ export async function _adminAlertTick(){
   // RBAC — nor for a role that may not read alerts (`ops.alerts`: the event
   // admin, a custom role without it): its refusal would count towards the
   // address's scanner block on every page load.
-  if(!S.isAdmin||!S.isAdminView||S.impersonation||!adminCan('ops.alerts')){_closeAdminAlert();_renderCxoneWithdrawalBanner(0);_renderSmtpBanner(null,null);return;}
+  if(!S.isAdmin||!S.isAdminView||S.impersonation||!adminCan('ops.alerts')){_closeAdminAlert();_renderCxoneWithdrawalBanner(0);_renderSmtpBanner(null,null);_renderConnectionChips(null);return;}
   const open=_alertMon.openId;
   // Don't shove a NEW alert in front of a dialog the admin is already working
   // in — nothing is lost by waiting, because the alert stays open server-side
@@ -195,6 +284,8 @@ export async function _adminAlertTick(){
   }catch(_){return;}                     // network blip; retry next tick
   _renderSmtpBanner(d.smtp_healthy,d.mail_configured);
   _renderCxoneWithdrawalBanner(d.cxone_withdrawals_attention);
+  _renderConnectionChips(d.connections);
+  if(!open)_showConnectionNotice(d.connection_notices);
   const list=Array.isArray(d.alerts)?d.alerts:[];
   if(open){
     // The modal says it clears itself when the block lapses, so it has to. The

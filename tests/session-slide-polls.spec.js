@@ -88,6 +88,11 @@ const ALLOWED_TO_SLIDE = {
     "event card — unambiguously a person acting, and the common case by far. " +
     "Skipping it would DELETE a legitimate slide from every participant " +
     "entering an event, which is a worse failure than the residual it closes.",
+  "/api/admin/connection-notices/_seg_/seen":
+    "Reached from the alerts poll only through the one-time rollback notice " +
+    "(features/admin-alerts.js _showConnectionNotice), and sent only AFTER the " +
+    "admin presses Got it in that dialog: the poll opens the notice, a person " +
+    "dismisses it. No tick sends it by itself (lock: tests/connection-safety-ui.spec.js).",
 };
 
 // Comments FIRST, both forms in ONE left-to-right alternation.

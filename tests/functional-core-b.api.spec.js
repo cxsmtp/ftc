@@ -8817,6 +8817,10 @@ test.describe("Docs hygiene", () => {
         "the route's `reissue.recheck` (adminAuthzDenied at certificates.revoke, the superadmin tier) and writes nothing on " +
         "a refusal; the handler's own writes after it are the audit rows of a certificate already committed under that " +
         "answer (lock: the in-flight demotion arm of tests/certificate-dispatch.spec.js)",
+      "/api/admin/connections/check": "its one write after the await is a rollback in lib/connection-guard.js, which " +
+        "runs the route's `recheck` (adminAuthzDenied at the connection's own permission) synchronously right before it and " +
+        "rolls nothing back on a refusal; a plain check writes nothing at all (lock: the recheck arm of " +
+        "tests/connection-safety.api.spec.js)",
       "/api/admin/competitions/:id/team-report/send": "nothing is awaited before the route's own adminAuthzDenied(req); " +
         "lib/team-reports.js runReport then builds the report and stores the lead owners synchronously, and what it awaits " +
         "is the sends of that one act, recorded as they finish. A revocation during a send stops nothing already authorised",
