@@ -265,7 +265,7 @@ test("the key: shown to a superadmin, recorded by fingerprint only, saved only f
     expect(ok.status(), await ok.text()).toBe(200);
     expect((await (await sa.api.get("/api/admin/alerts")).json()).backup_key_unsaved).toBe(false);
     expect((await (await sa.api.get("/api/admin/backups")).json()).key_saved).toBe(true);
-    const viewed = dbRows("SELECT details FROM settings_events WHERE setting_key='backup' AND event_type='key_viewed'");
+    const viewed = dbRows("SELECT details FROM settings_events WHERE setting_key='backup' AND event_type='backup_key_viewed'");
     expect(viewed.length).toBe(2);
     expect(JSON.parse(viewed[0].details)).toMatchObject({ fingerprint });
     expect(JSON.parse(viewed[0].details).ip).toBeTruthy();
@@ -306,8 +306,8 @@ test("a backup made here holds the platform's data, opened with the server's key
     finally { db.close(); }
     expect(fs.readFileSync(path.join(x, ".unsubscribe-secret")).equals(fs.readFileSync(path.join(TEST_DATA_DIR, ".unsubscribe-secret")))).toBe(true);
     for (const never of [".backup-key", ".smtp-key", ".superadmin-password", "logs"]) expect(fs.existsSync(path.join(x, never)), never).toBe(false);
-    const rec = dbRows("SELECT event_type, details FROM settings_events WHERE setting_key='backup' AND event_type IN ('created','downloaded') ORDER BY changed_at");
-    expect(rec.map((r) => r.event_type)).toEqual(["created", "downloaded"]);
+    const rec = dbRows("SELECT event_type, details FROM settings_events WHERE setting_key='backup' AND event_type IN ('backup_made','backup_downloaded') ORDER BY changed_at");
+    expect(rec.map((r) => r.event_type)).toEqual(["backup_made", "backup_downloaded"]);
     expect(JSON.parse(rec[0].details)).toMatchObject({ name: made.name, encrypted: true, reason: "manual" });
     U.made = made.name;
   } finally { await sa.api.dispose(); }
@@ -357,8 +357,8 @@ test("a restore is staged only when checked whole; tampered, foreign and newer b
     expect(fs.existsSync(ready)).toBe(false);
     expect((await sa.api.delete("/api/admin/backups/restore", { headers: H(sa.csrf) })).status()).toBe(404);
     expect((await (await sa.api.get("/api/admin/alerts")).json()).backup_restore_waiting).toBe(false);
-    const ev = dbRows("SELECT event_type FROM settings_events WHERE setting_key='backup' AND event_type LIKE 'restore_%' ORDER BY changed_at").map((r) => r.event_type);
-    expect(ev).toEqual(["restore_refused", "restore_refused", "restore_refused", "restore_staged", "restore_staged", "restore_cancelled"]);
+    const ev = dbRows("SELECT event_type FROM settings_events WHERE setting_key='backup' AND event_type LIKE 'backup_restore_%' ORDER BY changed_at").map((r) => r.event_type);
+    expect(ev).toEqual(["backup_restore_refused", "backup_restore_refused", "backup_restore_refused", "backup_restore_staged", "backup_restore_staged", "backup_restore_cancelled"]);
     expect(fs.readdirSync(path.join(TEST_DATA_DIR, "restore-pending")).filter((n) => n.startsWith(".incoming")), "no checked copy left").toEqual([]);
   } finally { await sa.api.dispose(); }
 });

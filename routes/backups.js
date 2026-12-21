@@ -83,7 +83,7 @@ module.exports = function register(app) {
   app.get("/api/admin/backups/:name/download", requireAdmin, requirePermission("ops.backup"), readLimit, (req, res) => {
     const file = B.backupPath(req.params.name);
     if (!file) return res.status(404).json({ error: "No such backup.", code: "backup_not_found" });
-    _record(req, "downloaded", { name: req.params.name });
+    _record(req, "backup_downloaded", { name: req.params.name });
     res.set("Cache-Control", "private, no-store");
     res.download(file, req.params.name, { headers: { "Content-Type": "application/octet-stream" } });
   });
@@ -93,7 +93,7 @@ module.exports = function register(app) {
     let key;
     try { key = B.revealKey(); } catch (e) { return _refuse(res, e); }
     const fingerprint = B.keyFingerprint(key);
-    _record(req, "key_viewed", { fingerprint });
+    _record(req, "backup_key_viewed", { fingerprint });
     res.set("Cache-Control", "no-store");
     res.json({ key, fingerprint });
   });
@@ -102,7 +102,7 @@ module.exports = function register(app) {
     const fp = req.body?.fingerprint;
     if (typeof fp !== "string" || !/^[0-9a-f]{16}$/.test(fp)) return res.status(400).json({ error: "Send the fingerprint of the key you saved.", code: "backup_key_fingerprint_required" });
     if (!B.markKeySaved(fp, getAdminIdentity(req))) return res.status(409).json({ error: "That is not the key in use now. Show the key again and save that one.", code: "backup_key_changed" });
-    _record(req, "key_saved", { fingerprint: fp });
+    _record(req, "backup_key_saved", { fingerprint: fp });
     res.json({ ok: true, ...B.keyStatus() });
   });
 
@@ -121,14 +121,14 @@ module.exports = function register(app) {
       const key = await _keyFor(file, keyText);
       return await B.checkRestore({ file, key, mailChoice, by: getAdminIdentity(req), source });
     } catch (e) {
-      if (e instanceof F.BackupError) _record(req, "restore_refused", { code: e.code, source });
+      if (e instanceof F.BackupError) _record(req, "backup_restore_refused", { code: e.code, source });
       _refuse(res, e);
       return null;
     }
   }
   function _staged(req, res, checked, source) {
     const record = checked.record;
-    _record(req, "restore_staged", { backup_created_at: record.backup_created_at, backup_version: record.app_version, mail_choice: record.mail_choice, source });
+    _record(req, "backup_restore_staged", { backup_created_at: record.backup_created_at, backup_version: record.app_version, mail_choice: record.mail_choice, source });
     res.json({ staged: record, restart: _restartWords() });
   }
 
@@ -164,7 +164,7 @@ module.exports = function register(app) {
   app.delete("/api/admin/backups/restore", requireAdmin, requirePermission("ops.backup"), destructiveAdminLimit, csrfProtection, (req, res) => {
     const was = B.stagedRestore();
     if (!B.cancelStagedRestore()) return res.status(404).json({ error: "No restore is waiting.", code: "restore_not_staged" });
-    _record(req, "restore_cancelled", { backup_created_at: was?.backup_created_at || null });
+    _record(req, "backup_restore_cancelled", { backup_created_at: was?.backup_created_at || null });
     res.json({ ok: true });
   });
 };

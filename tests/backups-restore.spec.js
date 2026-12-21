@@ -113,7 +113,7 @@ test("a staged restore replaces the data at the next start, is recorded, and mak
     finally { old.close(); }
     const db = new Database(path.join(dataDir, "hackathon.db"), { readonly: true });
     try {
-      const applied = db.prepare("SELECT changed_by, details FROM settings_events WHERE setting_key='backup' AND event_type='restore_applied'").all();
+      const applied = db.prepare("SELECT changed_by, details FROM settings_events WHERE setting_key='backup' AND event_type='backup_restore_applied'").all();
       expect(applied.length).toBe(1);
       expect(applied[0].changed_by).toBe("superadmin");
       expect(JSON.parse(applied[0].details)).toMatchObject({ mail_choice: "mark_sent", replaced: replaced[0], source: first });

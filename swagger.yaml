@@ -19463,7 +19463,7 @@ paths:
         server password's key, the backup key or earlier backups. Waits up to 15
         seconds for it, else answers 202 and the backup appears in the list when
         done. Needs `ops.backup` (superadmin only). Recorded as the `backup`
-        settings event `created` (or `failed`). The admin is asked again before
+        settings event `backup_made` (or `backup_failed`). The admin is asked again before
         the file is kept. Destructive-admin rate limit.
       responses:
         default: { $ref: '#/components/responses/UnexpectedError' }
@@ -19499,7 +19499,7 @@ paths:
       description: >
         The backup file, as made: encrypted unless backups are not. Needs
         `ops.backup` (superadmin only). Recorded as the `backup` settings event
-        `downloaded`. Never cached. 60 a minute per address.
+        `backup_downloaded`. Never cached. 60 a minute per address.
       parameters:
         - { name: name, in: path, required: true, schema: { type: string, pattern: '^hackarena-[0-9]{8}T[0-9]{6}Z(-[0-9]+)?[.]habk$' } }
       responses:
@@ -19526,7 +19526,7 @@ paths:
         and digits), made now if there is none yet, and its fingerprint. Only
         while backups use the server's key (not BACKUP_PASSPHRASE, not off).
         Needs `ops.backup` (superadmin only); refused while viewing as someone
-        else. Recorded as the `backup` settings event `key_viewed`, naming only
+        else. Recorded as the `backup` settings event `backup_key_viewed`, naming only
         the fingerprint. Never cached; 10 a minute per address.
       responses:
         default: { $ref: '#/components/responses/UnexpectedError' }
@@ -19556,7 +19556,7 @@ paths:
       description: >
         "I have saved it": the fingerprint the reveal answered must be the key in
         use. Until then Settings and the admin header say the key is not saved.
-        Needs `ops.backup`. Recorded as the `backup` settings event `key_saved`.
+        Needs `ops.backup`. Recorded as the `backup` settings event `backup_key_saved`.
         10 a minute per address.
       requestBody:
         required: true
@@ -19602,8 +19602,8 @@ paths:
         (as scripts/restore-mail.sh does). `key` is needed only for a backup
         made by another server (its key or passphrase). A backup made by a newer
         version is refused. Needs `ops.backup` (superadmin only) and `confirm:
-        "restore"`. Recorded as the `backup` settings event `restore_staged` (or
-        `restore_refused`). At most RESTORE_UPLOAD_MAX_MB (4096) MB. The admin is
+        "restore"`. Recorded as the `backup` settings event `backup_restore_staged` (or
+        `backup_restore_refused`). At most RESTORE_UPLOAD_MAX_MB (4096) MB. The admin is
         asked again before the restore is staged. Destructive-admin rate limit.
       requestBody:
         required: true
@@ -19638,7 +19638,7 @@ paths:
       security: [{ sessionAuth: [], csrfHeader: [] }]
       description: >
         The server keeps its data at the next start. Needs `ops.backup`. Recorded
-        as the `backup` settings event `restore_cancelled`. Destructive-admin rate
+        as the `backup` settings event `backup_restore_cancelled`. Destructive-admin rate
         limit.
       responses:
         default: { $ref: '#/components/responses/UnexpectedError' }

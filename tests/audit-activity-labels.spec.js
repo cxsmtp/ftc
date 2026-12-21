@@ -69,6 +69,8 @@ const DYNAMIC_SITES = [
   "lib/audit.js|recordOrphanedAuditEvent|eventType",
   "lib/audit.js|recordOrphanedAuditEvent|eventType",
   "lib/cxone-withdraw.js|recordOrphanedAuditEvent|eventType",
+  // Settings → Backups: its types are the route's `_record(req, "…")` calls.
+  "routes/backups.js|recordSettingsEvent|type",
   "routes/badge.js|recordCompetitionEvent|kind",
   "server.js|recordCompetitionEvent|evType",
   // The watchdog's writer: its types are lib/watchdog.js's `_emit("…")` calls.
@@ -114,6 +116,8 @@ function emittedTypes() {
       if (!lits.length) dynamic.push(`${rel}|_recordBadgeDownload|${String(a[3] || "").trim()}`);
       lits.forEach(l => types.add(l));
     }
+    // Settings → Backups: the route's `_record(req, "…")`.
+    if (rel === "routes/backups.js") for (const x of src.matchAll(/\b_record\(\s*req\s*,\s*"([a-z_]+)"/g)) types.add(x[1]);
     // The audit route's own types for submissions and hints.
     if (rel === "routes/audit.js") for (const x of src.matchAll(/\bet:\s*"([^"]+)"/g)) for (const y of x[1].matchAll(/'([a-z]+_[a-z_]+)'/g)) types.add(y[1]);
   }
