@@ -84,9 +84,10 @@ module.exports = function register(app) {
   app.get("/api/admin/backups/:name/download", requireAdmin, requirePermission("ops.backup"), readLimit, (req, res) => {
     const file = B.backupPath(req.params.name);
     if (!file) return res.status(404).json({ error: "No such backup.", code: "backup_not_found" });
-    _record(req, "backup_downloaded", { name: req.params.name });
+    const name = path.basename(file);
+    _record(req, "backup_downloaded", { name });
     res.set("Cache-Control", "private, no-store");
-    res.download(file, req.params.name, { headers: { "Content-Type": "application/octet-stream" } });
+    res.download(file, name, { headers: { "Content-Type": "application/octet-stream" } });
   });
 
   app.post("/api/admin/backups/key/reveal", requireAdmin, requirePermission("ops.backup"), keyLimit, csrfProtection, (req, res) => {
@@ -159,12 +160,14 @@ module.exports = function register(app) {
   app.post("/api/admin/backups/:name/restore", requireAdmin, requirePermission("ops.backup"), destructiveAdminLimit, csrfProtection, async (req, res) => {
     const file = B.backupPath(req.params.name);
     if (!file) return res.status(404).json({ error: "No such backup.", code: "backup_not_found" });
-    const checked = await _check(req, res, { file, keyText: null, source: req.params.name });
+    // The record names the backup by the server's own file, not the request's text.
+    const source = path.basename(file);
+    const checked = await _check(req, res, { file, keyText: null, source });
     if (!checked) return undefined;
     const denied = adminAuthzDenied(req, { perm: "ops.backup" });
     if (denied) { B.discardCheckedRestore(checked); return res.status(denied.status).json({ error: denied.error, code: denied.code }); }
     B.commitStagedRestore(checked);
-    _staged(req, res, checked, req.params.name);
+    _staged(req, res, checked, source);
     return undefined;
   });
 
