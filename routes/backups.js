@@ -112,8 +112,9 @@ module.exports = function register(app) {
   // await between.
   async function _check(req, res, { file, keyText, source }) {
     if (req.body?.confirm !== "restore") { res.status(400).json({ error: 'To restore, send confirm: "restore".', code: "restore_confirm_required" }); return null; }
-    const mailChoice = req.body?.mail_choice;
-    if (!B.MAIL_CHOICES.includes(mailChoice)) {
+    // The choice is taken from the server's own list, never the request's text.
+    const mailChoice = B.MAIL_CHOICES.find((c) => c === req.body?.mail_choice);
+    if (!mailChoice) {
       res.status(400).json({ code: "restore_mail_choice_required",
         error: "Say what happens to email about everything that ended after this backup was made: mail_choice mark_sent or resend." });
       return null;
@@ -140,10 +141,11 @@ module.exports = function register(app) {
       try {
         if (!req.file) return res.status(400).json({ error: "Choose a backup file (.habk) to restore.", code: "restore_file_required" });
         if (req.body?.key !== undefined && typeof req.body.key !== "string") return res.status(400).json({ error: "key must be text.", code: "restore_key_invalid" });
-        // multer chose the path; it must still sit in the uploads folder.
-        const uploads = path.resolve(UPLOADS_DIR);
-        const upload = path.resolve(req.file.path);
-        if (path.dirname(upload) !== uploads) return res.status(400).json({ error: "The upload could not be read.", code: "restore_file_required" });
+        // multer names the file (32 hex characters) in the uploads folder; the
+        // path is rebuilt from that name, never taken whole from the request.
+        const stored = /^[0-9a-f]{32}$/.exec(String(req.file.filename || ""));
+        if (!stored) return res.status(400).json({ error: "The upload could not be read.", code: "restore_file_required" });
+        const upload = path.join(path.resolve(UPLOADS_DIR), stored[0]);
         const checked = await _check(req, res, { file: upload, keyText: req.body?.key, source: "upload" });
         if (!checked) return undefined;
         const denied = adminAuthzDenied(req, { perm: "ops.backup" });
