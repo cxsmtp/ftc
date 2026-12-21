@@ -24,6 +24,7 @@
 const { requireAdmin, requirePermission, csrfProtection, rateLimit, adminAuthzDenied, destructiveAdminLimit } = require("../lib/middleware");
 const { getAdminIdentity, recordSettingsEvent, runTxnWithMirrorBuffer, reqContext } = require("../lib/audit");
 const { boundedMulter, declaredLengthGate } = require("../lib/multipart");
+const path = require("path");
 const { cleanupUpload, UPLOADS_DIR } = require("../lib/http");
 const { restartSupervisor } = require("../lib/recovery");
 const B = require("../lib/backups");
@@ -139,7 +140,11 @@ module.exports = function register(app) {
       try {
         if (!req.file) return res.status(400).json({ error: "Choose a backup file (.habk) to restore.", code: "restore_file_required" });
         if (req.body?.key !== undefined && typeof req.body.key !== "string") return res.status(400).json({ error: "key must be text.", code: "restore_key_invalid" });
-        const checked = await _check(req, res, { file: req.file.path, keyText: req.body?.key, source: "upload" });
+        // multer chose the path; it must still sit in the uploads folder.
+        const uploads = path.resolve(UPLOADS_DIR);
+        const upload = path.resolve(req.file.path);
+        if (path.dirname(upload) !== uploads) return res.status(400).json({ error: "The upload could not be read.", code: "restore_file_required" });
+        const checked = await _check(req, res, { file: upload, keyText: req.body?.key, source: "upload" });
         if (!checked) return undefined;
         const denied = adminAuthzDenied(req, { perm: "ops.backup" });
         if (denied) { B.discardCheckedRestore(checked); return res.status(denied.status).json({ error: denied.error, code: denied.code }); }
