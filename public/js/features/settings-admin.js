@@ -20,6 +20,7 @@ import { adminCan, settingsCardOffered } from "../ui/nav.js"; // RBAC — the on
 import { fixBoxHtml } from "../ui/fix-box.js"; // v9.9.0 — "How to fix it" under a failed mail server or Checkmarx One check
 import { renderDocMarkdown } from "./help-drawer.js"; // About & health: the newest release notes, through the drawer's own pipeline
 import { releaseNotesVisible, RELEASE_NOTES_DOC } from "./release-notes.js"; // About & health: the release notes, where they are offered
+import { loadBackupsCard } from "./backups-admin.js"; // v9.10.0 — Settings → Backups
 import { AUDIT_ACTIVITY_LABELS, auditActivityLabel } from "./audit-admin.js"; // CxOne API audit: the Audit page's own wording and keys
 
 export function applyPlatformName(name){
@@ -806,7 +807,7 @@ export async function loadAdminSettings(){
 const _SETTINGS_READ_CARDS=['platform-name-card','account-approval-card','cxone-card'];
 // The staff-teams card (features/staff-teams.js) is hidden here with them and
 // loads on the 'admin:settings-loaded' signal, as the team-report domains card does.
-const _OWN_ROUTE_CARDS=['smtp-settings-card','email-test-card','unsubscribe-card','cxone-withdrawals-card','retention-card','alerts-card','system-health-card','cxone-audit-card','release-notes-card','staff-teams-card','recovery-card'];
+const _OWN_ROUTE_CARDS=['smtp-settings-card','email-test-card','unsubscribe-card','cxone-withdrawals-card','retention-card','alerts-card','system-health-card','cxone-audit-card','release-notes-card','staff-teams-card','recovery-card','backups-card'];
 function _loadOwnRouteCards(){
   for(const id of _OWN_ROUTE_CARDS){
     const el=document.getElementById(id);
@@ -825,6 +826,7 @@ function _loadOwnRouteCards(){
   if(settingsCardOffered('system-health-card')){ document.getElementById('system-health-card').style.display=''; loadSystemHealthCard(); }
   if(settingsCardOffered('cxone-audit-card')){ document.getElementById('cxone-audit-card').style.display=''; loadCxoneAuditCard(1); }
   if(settingsCardOffered('recovery-card')){ document.getElementById('recovery-card').style.display=''; loadRecoveryCard(); }
+  if(settingsCardOffered('backups-card')){ document.getElementById('backups-card').style.display=''; loadBackupsCard(); }
   loadReleaseNotesCard();   // admins only (releaseNotesVisible), as the document is
   loadCxoneWithdrawals();   // shows itself only while Checkmarx One is in use or a removal is listed
 }
@@ -845,6 +847,15 @@ function _uptimeText(sec){
   const up=Number(sec)||0;
   return up>=86400?`${Math.floor(up/86400)} d ${Math.floor(up%86400/3600)} h`:up>=3600?`${Math.floor(up/3600)} h ${Math.floor(up%3600/60)} min`:`${Math.floor(up/60)} min`;
 }
+// v9.10.0 — the backups the app makes itself (Settings → Backups).
+function _appBackupRows(a){
+  if(!a)return [];
+  const enc={server_key:a.key_saved?'encrypted (key saved)':'encrypted (key not saved yet)',passphrase:'encrypted with a passphrase',off:'not encrypted',broken:'not being made: the encryption setting is not usable'}[a.encryption]||'unknown';
+  const rows=[['Backups made here',a.count?`${a.count}, ${enc}; newest ${a.newest_at?fmtDt(a.newest_at,'long'):'unknown'}`:`None yet, ${enc}`]];
+  if(a.last_ok===false)rows.push(['Last backup attempt',`Failed ${a.last_at?fmtDt(a.last_at,'long'):''}`.trim()]);
+  if(a.restore_waiting)rows.push(['Restore','Waiting for the next start']);
+  return rows;
+}
 function _backupRows(b,su){
   if(!b||b.visible!==true){
     return [['Backups',b&&b.reason==='unreadable'
@@ -860,7 +871,7 @@ function _backupRows(b,su){
 // The self-healing watchdog (lib/watchdog.js): one row per check, a status
 // chip first, then the server's own words (problem, what to do), never
 // written here. Rows are [label, text, html]: the html, when given, is drawn.
-const _WD_SKIPPED={mail_off:'Not checked: email is off',held:'Not checked: the server is out of service'};
+const _WD_SKIPPED={mail_off:'Not checked: email is off',held:'Not checked: the server is out of service',not_set:'Not checked: no default Checkmarx One key is set'};
 function _wdChip(cls,word){ return `<span class="badge wd-chip ${cls}">${esc(word)}</span>`; }
 function _watchdogRows(w){
   if(!w)return [['Status','Not available on this server']];
@@ -958,14 +969,14 @@ export async function loadRecoveryCard(){
     ?['Troubleshooting report','','What is running and how it is, as a text file to attach when you ask for help. It holds no names, email addresses, answers or keys.<span class="wd-line"><button class="btn secondary" type="button" data-action="recovery-report">Download report</button></span>']
     :['Troubleshooting report','Only a superadmin can download it.'];
   const groups=[
-    ['This server',[['Running',`${d.version||'unknown'}${b.channel?` (${b.channel})`:''}`],['How updates arrive',updates],..._backupRows(d.backups,false)]],
+    ['This server',[['Running',`${d.version||'unknown'}${b.channel?` (${b.channel})`:''}`],['How updates arrive',updates],..._appBackupRows(d.app_backups),..._backupRows(d.backups,false)]],
     ['Actions',[restartRow,reportRow]],
   ];
   setSafeHtml(body,groups.map(([title,rows])=>`<h4 class="settings-facts-title">${esc(title)}</h4><dl class="settings-facts-list">${rows.map(([k,v,html])=>`<div><dt>${esc(k)}</dt><dd>${html!=null?html:esc(v)}</dd></div>`).join('')}</dl>`).join('')
     +'<h4 class="settings-facts-title">If something goes wrong</h4><ol class="settings-steps">'
     +'<li>Look at <strong>About &amp; health</strong>: the watchdog says what it found and what to do, and fixes what it can by itself.</li>'
     +'<li>If the platform is slow or stuck, restart the server.</li>'
-    +'<li>If the database check failed at start-up, restore the newest complete backup: each backup holds its own steps in <code>RESTORE.txt</code>.</li>'
+    +'<li>If the database check failed at start-up, restore the newest backup in <strong>Backups</strong> (it is applied when the server starts again). A backup made by the server’s own backup script holds its steps in <code>RESTORE.txt</code>.</li>'
     +'<li>If it still does not work, download the troubleshooting report and send it with a description of what you saw.</li>'
     +'</ol>');
 }

@@ -973,6 +973,7 @@ export const SETTINGS_CARD_PERMISSIONS={
   'retention-card':['ops.retention_view'],                   // GET /api/admin/retention
   'alerts-card':['ops.alerts'],                              // GET /api/admin/alerts
   'system-health-card':['settings.view'],                    // GET /api/admin/system-health
+  'backups-card':['settings.view'],                          // GET /api/admin/backups (making, downloading, restoring and the key: ops.backup, superadmin only)
   'recovery-card':['settings.view'],                        // GET /api/admin/recovery + /api/admin/system-health (Restart and the report: ops.recovery, superadmin only)
   'cxone-audit-card':['audit.view'],                         // GET /api/admin/audit (its rows: the Checkmarx One activity)
   'staff-teams-card':['teams.view'],                         // GET /api/admin/staff-teams (its writes: teams.manage, drawn only where the read's can_manage says so)

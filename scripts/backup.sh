@@ -114,6 +114,16 @@
 #                  After a restore the password cannot be read: mail goes
 #                  through the environment's relay (if SMTP_HOST is set) until
 #                  a superadmin enters it again (RESTORE.txt step 7).
+#   BACKUP_EXEMPT: app-backups — the backups the app makes itself (Settings →
+#                  Backups), each already a whole copy; copying them here would
+#                  double every backup's size. APP_BACKUP_DIR may move them.
+#   BACKUP_EXEMPT: .backup-key — the key those backups are encrypted with; a
+#                  backup holding it would open the encrypted ones beside it.
+#                  A superadmin keeps it off the server (Settings → Backups).
+#   BACKUP_EXEMPT: restore-pending — a restore checked in Settings and waiting
+#                  for the next start: a copy of a backup, applied once.
+#   BACKUP_EXEMPT: .restore-applied.json — a note from that start to the
+#                  database, read and removed during the same start.
 # ---------------------------------------------------------------------------
 
 set -euo pipefail

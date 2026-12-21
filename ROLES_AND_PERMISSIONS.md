@@ -111,6 +111,7 @@ non-grantable gives nothing and was removed at boot).
 | `ops.email` | Send test email, manage unsubscribed addresses |  |  | ✓ | superadmin only |
 | `ops.smtp` | Change the mail server (SMTP) the platform sends through |  |  | ✓ | no (owner decision, 27 Nov 2026: its password sends as the platform). Reading the mail server in use needs only `settings.view` |
 | `ops.recovery` | Restart the server and download a troubleshooting report |  |  | ✓ | no (a restart signs everyone out and stops every event for a moment). Whether a restart is possible needs only `settings.view` |
+| `ops.backup` | Make, download and restore backups, and see the backup key |  |  | ✓ | no (a backup holds every account and answer, the key opens every backup, and a restore replaces all the data). The card's facts need only `settings.view` |
 | `ops.perf_seed` | Seed performance data |  |  | ✓ | no |
 | `breakglass.self` | Manage the break-glass account (the built-in account only) |  |  |  | no |
 | `users.view` | See platform users and roles |  | ✓ | ✓ | yes |
@@ -245,7 +246,8 @@ answer, `GET /api/me` and `GET /api/admin/me`).
 (`SETTINGS_CARD_PERMISSIONS`, `ui/nav.js`; operator ruling, 14 Nov 2026): the
 platform name, sign-in and platform look cards need `settings.view` and
 `settings.edit`, Update & recovery `settings.view` (its Restart and
-troubleshooting report `ops.recovery`, superadmin only), the mail server in use `settings.view` (its form `ops.smtp`,
+troubleshooting report `ops.recovery`, superadmin only), Backups `settings.view` (making, downloading and
+restoring one and the backup key `ops.backup`, superadmin only), the mail server in use `settings.view` (its form `ops.smtp`,
 superadmin only; everyone else reads "Only a superadmin can change this."),
 the test send of the server in use and the unsubscribe list `ops.email` (the
 test send is a row on the mail server card; a role holding `ops.email` without

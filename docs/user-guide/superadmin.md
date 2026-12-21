@@ -1247,11 +1247,12 @@ Settings is two panes: the list on the left, grouped under **People**,
   domains](#event-team-report-domains)), **Branding** (the platform name, the
   platform look and the certificate design), **Email (SMTP)** (the [mail
   server](#the-mail-server-smtp) in use, with **Send test email** for it, and
-  its form, and the unsubscribe list) and **About & health**: **This server** (the version, and the
+  its form, and the unsubscribe list), **Get help**, **Update & recovery** (see
+  [below](#update-recovery)), **Backups** (see [below](#backups)) and **About & health**: **This server** (the version, and the
   commit, build time and release channel a release image was built with; when
   the server started and how long it has run; the database's start-up checks
   and size; maintenance mode; the mail relay and its last check; free disk space;
-  the backups the server can see, how many and when the newest finished; and how
+  the backups the server's host makes, how many and when the newest finished; and how
   long event history is kept) and the newest **Release notes**, with **All
   release notes**. A server set up with the Podman installer checks daily for a
   new signed release image on its channel and restarts on it, after backing up
@@ -1316,7 +1317,9 @@ check About & health. The check interval is `WATCHDOG_EVERY_SECONDS` (default
 `stable` channel, a server set up with the Podman installer checks every day for
 a signed release, backs up its database first, and goes back to the version
 before if the new one does not start), shows its newest backup, and lists what
-to do when something goes wrong. Two actions are yours alone:
+to do when something goes wrong; the backups made in the app (see
+[Backups](#backups)) show here too, with their encryption and the last attempt.
+Two actions are yours alone:
 
 - **Restart the server** stops it and lets whatever runs it start it again,
   usually within a minute. **Everyone is signed out**, participants in a live
@@ -1335,6 +1338,64 @@ to do when something goes wrong. Two actions are yours alone:
   the Audit page.
 
 Administrators see the section without the two buttons.
+
+## Backups
+
+**Settings → Backups** makes copies of all the platform's data: accounts,
+events, answers, certificates and their settings (the database), every
+challenge attachment, and the two keys that links already sent depend on
+(certificate grading and unsubscribe). A copy never holds the logs, uploads in
+progress, the mail server's password, the backup key or earlier backups.
+
+- **When**: the first a minute after the server starts, then every 24 hours
+  (`BACKUP_INTERVAL_HOURS`; `0` turns the schedule off), and whenever you press
+  **Back up now**. The newest 14 are kept (`BACKUP_KEEP`); older ones are
+  deleted. A scheduled backup waits while the database failed its start-up
+  check, so a damaged copy never pushes good ones out.
+- **Where**: the `app-backups` folder in the data folder (`APP_BACKUP_DIR` moves
+  it). On the same disk as the data, the card says so: a disk failure loses
+  both, so download a backup now and then, or keep the server's own backups too.
+- **Encrypted by default**, with this server's **backup key**: 8 groups of 4
+  letters and digits. Until you confirm you have saved it, the card and a banner
+  across the top of the admin pages say so. Press **Show the key**, keep it
+  somewhere other than the server (a password manager), with **Copy** or
+  **Download**, then press **I have saved it**. Each showing is on the Audit
+  page. The key is never emailed, logged or put in a backup; without it a backup
+  cannot be restored after the server is lost. Where the server is run with
+  `BACKUP_PASSPHRASE` (at least 16 characters), backups use that passphrase
+  instead and there is no key to show. `BACKUP_ENCRYPTION=off` makes plain
+  backups, which anyone holding a copy can read; the card says so.
+- **Download** saves a backup as it is kept (encrypted, a `.habk` file).
+
+### Restoring a backup
+
+A restore **replaces all of this server's data** the next time it starts:
+everything since the backup was made is gone from the platform, and everyone
+is signed out.
+
+1. Press **Restore…** on a backup in the list, or choose a backup file. A file
+   made by another server needs that server's key or passphrase in **Key or
+   passphrase**.
+2. Choose what happens to email about everything that ended after the backup
+   was made, as the server's own restore script asks: **Treat it as already
+   sent** (no certificate or team report goes out again for events that ended
+   before now) or **Send it again** (everyone in those events gets a new
+   certificate, with a new code, by email, and their teams their reports).
+3. Press **Restore at the next start** and confirm. The backup is checked from
+   end to end first: a file that was changed or cut short, opened with the
+   wrong key, or made by a newer version is refused, and nothing changes.
+4. The card, and a banner across the admin pages, say a restore is waiting.
+   **Restart now to restore** restarts the server where it can be restarted from
+   here (see [Update & recovery](#update-recovery)); otherwise restart it where
+   it runs. **Cancel the restore** keeps the current data.
+
+At the start, before anything reads the data, the current database,
+attachments and keys move to a folder in the data folder whose name starts
+`replaced-` and gives the time (the newest three such folders are kept), and
+the backup's take their place. The Audit page records who chose the restore,
+when the backup was made and the email choice. The mail server's password, if
+it was saved in Settings, is not in a backup: enter it again under **Email
+(SMTP)** after restoring onto another server.
 
 ## Platform name
 

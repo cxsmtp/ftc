@@ -227,6 +227,24 @@ export function _renderCxoneWithdrawalBanner(count){
   el.hidden=false;
 }
 
+// v9.10.0 — BACKUPS NEED A SUPERADMIN (Settings → Backups). The poll sends
+// `backup_key_unsaved` and `backup_restore_waiting` to a holder of ops.backup
+// only; for anyone else both are absent and the banner stays hidden. A restore
+// waiting outranks the key (it changes everything at the next start). Unchanged
+// means untouched, as the banners above.
+export function _renderBackupBanner(keyUnsaved,restoreWaiting){
+  const el=document.getElementById('backup-banner');
+  if(!el)return;
+  const kind=restoreWaiting===true?'restore':keyUnsaved===true?'key':'';
+  if(!kind){el.hidden=true;setSafeHtml(el,'');delete el.dataset.kind;return;}
+  if(!el.hidden&&el.dataset.kind===kind)return;
+  el.dataset.kind=kind;
+  setSafeHtml(el,kind==='restore'
+    ?`${ICO.alertTriangle}<div class="smtp-banner-text"><strong>A restore is waiting.</strong> The next time the server starts, its data is replaced by the backup you chose. Restart it, or cancel the restore, in Settings → Backups.</div><button type="button" class="btn sm secondary" data-action="open-backups-settings">Open Backups</button>`
+    :`${ICO.alertTriangle}<div class="smtp-banner-text"><strong>The backup key is not saved yet.</strong> Backups are encrypted with this server's key. Keep a copy somewhere other than this server: without it, a backup cannot be restored after the server is lost.</div><button type="button" class="btn sm secondary" data-action="open-backups-settings">Save the key</button>`);
+  el.hidden=false;
+}
+
 // One alerts read that repaints ONLY the two standing banners, for a caller that
 // has just changed what the count would say (a Retry or Mark removed on the
 // card). It never opens an alert dialog — that is the poll's job, on its own
@@ -244,6 +262,7 @@ export async function refreshAdminBanners(){
   _renderSmtpBanner(d.smtp_healthy,d.mail_configured);
   _renderCxoneWithdrawalBanner(d.cxone_withdrawals_attention);
   _renderConnectionChips(d.connections);
+  _renderBackupBanner(d.backup_key_unsaved,d.backup_restore_waiting);
 }
 
 export async function _adminAlertTick(){
@@ -285,6 +304,7 @@ export async function _adminAlertTick(){
   _renderSmtpBanner(d.smtp_healthy,d.mail_configured);
   _renderCxoneWithdrawalBanner(d.cxone_withdrawals_attention);
   _renderConnectionChips(d.connections);
+  _renderBackupBanner(d.backup_key_unsaved,d.backup_restore_waiting);
   if(!open)_showConnectionNotice(d.connection_notices);
   const list=Array.isArray(d.alerts)?d.alerts:[];
   if(open){

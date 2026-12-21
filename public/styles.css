@@ -3791,6 +3791,17 @@ html[data-theme="light"] .help-drawer-body th{background:var(--surface2)}
 #admin-settings-tab .settings-source{display:block;margin-top:2px;font-weight:var(--fw-regular);font-size:var(--fs-13);color:var(--muted)}
 #admin-settings-tab .smtp-change{margin-top:4px}
 #admin-settings-tab .smtp-change .settings-help{margin-top:12px}
+/* v9.10.0 — Settings → Backups. The key is read off the screen and typed
+   elsewhere: monospace, no ligatures, wide enough to read group by group. */
+#admin-settings-tab .backup-key{margin:8px 0 12px;padding:12px 16px;border:1px dashed var(--border-strong);border-radius:var(--r-m);background:var(--surface-2);color:var(--text);font-family:var(--font-mono);font-variant-ligatures:none;font-size:var(--fs-18);line-height:var(--lh-body);letter-spacing:.04em;overflow-wrap:anywhere;user-select:all}
+#admin-settings-tab .backup-actions{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 12px}
+#admin-settings-tab .backup-row-actions{display:flex;flex-wrap:nowrap;gap:6px}
+#admin-settings-tab .backup-restore-form{margin-top:8px}
+#admin-settings-tab .backup-mail-choice{border:0;margin:0 0 8px;padding:0}
+#admin-settings-tab .backup-mail-choice legend{margin-bottom:6px;font-weight:var(--fw-semibold);color:var(--text)}
+#admin-settings-tab .backup-choice{display:flex;align-items:flex-start;gap:10px;margin:0 0 10px;text-align:left;color:var(--text);font-size:var(--fs-14);line-height:var(--lh-small);cursor:pointer}
+#admin-settings-tab .backup-choice input[type="radio"]{width:16px;height:16px;flex:none;cursor:pointer;accent-color:var(--accent);padding:0;margin:2px 0 0}
+.backup-banner .btn{white-space:nowrap;flex:none}
 #admin-settings-tab .settings-warning{margin:0 0 12px;padding:12px 16px;border:1px solid var(--warn);border-radius:var(--r-m);background:var(--warn-soft);color:var(--text)}
 #admin-settings-tab .settings-row>select{flex:1 1 220px;width:auto;min-width:0}
 /* The newest release notes, inline (About & health): the drawer's markdown,

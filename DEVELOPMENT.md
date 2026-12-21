@@ -213,7 +213,7 @@ lib/*.js               # 85 shared backend modules — regenerate this list from
                        #   program-grade, qualifying, qualifying-rescore, query-plan, rbac, recovery, registration-fields, sanitise, scanner-classify, schema-required,
                        #   scheduler, scoring, self-enroll, session-index, session-tasks, sessions, settings, smtp-probe, smtp-settings, staff-compete, staff-teams, support,
                        #   connection-guard, troubleshoot,
-                       #   build-info, backup-status,
+                       #   build-info, backup-status, backups, backup-format, restore-apply,
                        #   task-fields, team-recipient, team-report-mail, team-reports, time, topics, user-tags, util, validate, watchdog, zip-writer —
                        #   required directly; one process-global singleton each
 routes/<entity>.js     # One module per entity: module.exports = register(app[,deps])
