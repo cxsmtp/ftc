@@ -106,10 +106,15 @@ const ROOT = path.join(__dirname, "..");
 // rollback notice, the "How to fix it" box, Settings' Check now and its check
 // after a save); the page gzip 36210 -> 36323 and brotli 33793 -> 33895
 // (measured +113 B gzip and +102 B brotli: the chips' mount in the header).
+// Then in-app backups (the owner's 9.10 plan): the script gzip 393900 -> 398590
+// and brotli 345435 -> 349535 (measured +4690 B gzip and +4100 B brotli over its
+// base: the Settings → Backups card, its key, list and restore, and the header's
+// backup banner); the page gzip 36323 -> 36526 and brotli 33895 -> 34061
+// (measured +203 B gzip and +166 B brotli: the Backups section and the banner's mount).
 const AT_RULING = {
   stylesheet: { gzip: 57673, br: 53783 },
-  page: { gzip: 36323, br: 33895 },
-  script: { gzip: 393900, br: 345435 },
+  page: { gzip: 36526, br: 34061 },
+  script: { gzip: 398590, br: 349535 },
 };
 const BUDGET = Object.fromEntries(Object.entries(AT_RULING).map(([k, v]) =>
   [k, { gzip: Math.ceil(v.gzip * 1.05), br: Math.ceil(v.br * 1.05) }]));

@@ -6,6 +6,15 @@ differently and what visible breakage was fixed. A version that changed nothing
 you or a participant would notice is not listed, so the version in the header
 is sometimes newer than the top entry.
 
+## 9.10.0 — 21 December 2026
+
+### New and changed
+
+- **Backups made by the platform itself.** For superadmins: every day and on demand, in Settings → Backups, with the newest 14 kept.
+- **Encrypted by default.** For superadmins: backups are locked with this server's key; a banner asks you to save it somewhere safe.
+- **Restore from Settings.** For superadmins: pick a backup or upload one, and it replaces the data when the server next starts.
+- **Your choice about email after a restore.** For superadmins: treat what ended since the backup as already sent, or send it again.
+
 ## 9.9.0 — 20 December 2026
 
 ### New and changed

@@ -113,8 +113,19 @@ app.get("/api/admin/alerts", requireAdmin, (req, res) => {
     // name the mail server and the key's tenant, which Settings shows only to a
     // reader of Settings, so only such a reader is sent them.
     ...connectionAlertsView({ canReadSettings: perms.has("settings.view"), actorKey: connectionActorKey(req) }),
+    // v9.10.0 — for whoever looks after backups (ops.backup, a superadmin): the
+    // backup key is not yet saved off this server, or a restore waits for the
+    // next start. Absent for everyone else.
+    ...(perms.has("ops.backup") ? _backupAttention() : {}),
   });
 });
+function _backupAttention() {
+  const B = require("../lib/backups");
+  const k = B.keyStatus();
+  // Only once a key exists (the first backup, a minute after start, makes it, as
+  // does Show the key): before that there is nothing to save.
+  return { backup_key_unsaved: k.mode === "server_key" && k.key_exists && !k.saved, backup_restore_waiting: !!B.stagedRestore() };
+}
 
 // ── v8.12.7 — Checkmarx One accounts the platform created for people it has
 // since deleted (lib/cxone-ledger.js + lib/cxone-withdraw.js). SUPERADMIN-only,
@@ -272,6 +283,14 @@ function _systemHealthBody(full, bk) {
     // The self-healing watchdog (lib/watchdog.js): each check's state in words.
     watchdog: typeof watchdogStatus === "function" ? watchdogStatus() : null,
   };
+  // v9.10.0 — the backups the app makes itself (Settings → Backups): counts,
+  // times and how they are encrypted, never a path, a name or the key.
+  {
+    const o = require("../lib/backups").backupOverview();
+    body.app_backups = { count: o.count, newest_at: o.newest_at, encryption: o.encryption, key_saved: o.key_saved,
+      last_ok: o.last ? o.last.ok === true : null, last_at: o.last ? o.last.at || null : null,
+      interval_hours: o.schedule.interval_hours, restore_waiting: !!o.staged_restore };
+  }
   body.backups = bk.visible
     ? { visible: true, count: bk.count, newest_at: bk.newest_at, newest_complete: bk.newest_complete }
     : { visible: false, reason: bk.reason };
@@ -380,7 +399,7 @@ app.get("/api/admin/troubleshooting-report", requireAdmin, requirePermission("op
     health: { integrity: hb.database_integrity_ok, schema: hb.database_schema_ok, maintenance: hb.maintenance },
     mail: { configured: hb.mail_configured, healthy: hb.smtp_healthy, checked_at: hb.smtp_checked_at },
     disk: { data_free_gib: hb.data_free_gib, uploads_free_gib: hb.uploads_free_gib },
-    database_size_mib: hb.database_size_mib, backups: hb.backups, retention_days: hb.event_retention_days,
+    database_size_mib: hb.database_size_mib, backups: hb.backups, app_backups: hb.app_backups, retention_days: hb.event_retention_days,
     counts, settings: { approval: getRequireAccountApproval(), platform_look: look },
     watchdog: hb.watchdog, watchdog_events: watchdogEvents,
     server_errors_15min: recentServerErrors(now.getTime()),

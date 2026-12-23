@@ -1,5 +1,9 @@
 "use strict";
 
+// First, before anything opens the database: a restore staged in Settings →
+// Backups is applied now (lib/restore-apply.js), or never half applied.
+require("./lib/restore-apply").applyPendingRestore();
+
 const express      = require("express");
 const compression  = require("compression");
 const session      = require("express-session");
@@ -6252,6 +6256,12 @@ require("./routes/admin-misc")(app, { isHealthy: _instanceInService,
 // Settings → Email (SMTP): the mail relay in force, saved in the app or from the
 // environment (routes/smtp-settings.js).
 require("./routes/smtp-settings")(app);
+// v9.10.0 — Settings → Backups: encrypted backups made in the app, and a restore
+// applied at the next start (lib/backups.js, lib/restore-apply.js). A restore
+// applied at this start is recorded, and its email choice made, here: after the
+// database opened and before any mail worker starts (they start on listen).
+require("./lib/backups").finishAppliedRestore();
+require("./routes/backups")(app, { restartServer: () => gracefulShutdown("restart", 0) });
 // v9.9.0 — connection safety: the mail server and the default Checkmarx One key
 // keep their last known good value and roll back to it (lib/connection-guard.js).
 require("./lib/connection-guard").install();
@@ -11218,6 +11228,9 @@ portCheck.once('listening', () => {
       // service (the same gate, read live): a corrupt, half-migrated or
       // maintenance-mode database deletes no picture.
       startEventRetentionReaper({ isHealthy: _instanceInService });
+      // Scheduled backups wait while the database failed its start-up check (a
+      // damaged copy must not rotate good backups out); maintenance does not hold them.
+      require("./lib/backups").startBackupSchedule({ isHealthy: () => _dbIntegrityOk && _dbSchemaOk });
       // v8.12.7 — the Checkmarx One withdrawal runner. It deletes accounts in a
       // CUSTOMER's tenant, so it runs only while this instance is known-good: a
       // database that failed its integrity check, a half-applied migration, or
@@ -11275,6 +11288,9 @@ function gracefulShutdown(signal, exitCode = 0) {
   // v8.15.1 — the certificate worker starts no new issue or send; the one in
   // flight is drained below.
   try { stopCertificateDispatcher(); } catch (_err) { swallowed("server:best-effort", _err); }
+  // v9.10.0 — no new backup starts, and one in flight is cancelled (its part
+  // file removed); the drain below waits for it to stop.
+  try { require("./lib/backups").stopBackups(); } catch (_err) { swallowed("server:best-effort", _err); }
   try { require("./lib/team-reports").stopTeamReports(); } catch (_err) { swallowed("server:best-effort", _err); }
   // …and no pending Checkmarx One set-up retry starts remote work into a drain
   // that exit can cut: each is cancelled and recorded (the next boot resumes it).
@@ -11334,7 +11350,10 @@ function gracefulShutdown(signal, exitCode = 0) {
       // cut mid-send, its ledger row is left `sending` and the next boot marks it
       // `unknown` rather than risk mailing it twice.
       const certificatesDrained = !certificateDispatchBusy() && !require("./lib/team-reports").teamReportsBusy();
-      if ((auditDrained && cxoneDrained && mailDrained && reconcileDrained && withdrawalDrained && certificatesDrained) || Date.now() > drainDeadline) {
+      // v9.10.0 — and a backup being cancelled: its database copy reads the
+      // connection closed below.
+      const backupsDrained = !require("./lib/backups").backupsBusy();
+      if ((auditDrained && cxoneDrained && mailDrained && reconcileDrained && withdrawalDrained && certificatesDrained && backupsDrained) || Date.now() > drainDeadline) {
         // The pooled SMTP transport's idle connections go once the mail drain
         // above has answered (or timed out). A tracked (detached) send still on a
         // relay connection, or still waiting for one in sendEmailLogged
@@ -11349,6 +11368,7 @@ function gracefulShutdown(signal, exitCode = 0) {
         detail.push(reconcileDrained ? "reconcile drained" : `reconcile timed out: ${reconcileDrainPending()} passes remaining`);
         detail.push(withdrawalDrained ? "withdrawals drained" : "withdrawal timed out: withdrawal in flight");
         detail.push(certificatesDrained ? "certificates drained" : "certificate dispatch timed out: a pass in flight");
+        detail.push(backupsDrained ? "backups drained" : "backup timed out: a backup in flight");
         if (_cxoneRetriesStopped) detail.push(`cxone set-up retries stopped for the next start: ${_cxoneRetriesStopped}`);
         console.log(`Shutdown complete (${detail.join("; ")}; exit=${exitCode}).`);
         process.exit(exitCode);

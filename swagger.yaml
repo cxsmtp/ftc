@@ -20,7 +20,7 @@ info:
     - Each operation's `security` is the authority on what it needs. Most require a signed-in session (`sessionAuth`) and, when they change state, a CSRF token as well. The public sign-in and sign-up operations need only the CSRF token, which is bound to the anonymous session cookie GET /api/csrf-token minted, so that cookie must be sent back with it. No GET checks a CSRF token. A few public operations need neither (`security: []`).
 
     - The built-in superadmin password is auto-generated on each server startup and logged to the console. After 10 consecutive failed login attempts **globally** (15-minute sliding window) the password is regenerated and re-logged. The counter is global rather than per-IP, so a distributed brute force can't sit below a per-IP threshold and never trip rotation. A successful login resets the counter. A 10-minute global rotation cooldown caps rotations at six per hour so sustained attacks can't keep the operator chasing a new password.
-  version: 9.9.0
+  version: 9.10.0
   contact:
     name: Hack Arena
 
@@ -19242,7 +19242,7 @@ paths:
               schema:
                 type: object
                 additionalProperties: false
-                required: [version, database_integrity_ok, database_schema_ok, maintenance, smtp_healthy, smtp_checked_at, build, backups, uptime_seconds, data_free_gib, uploads_free_gib, event_retention_days]
+                required: [version, database_integrity_ok, database_schema_ok, maintenance, smtp_healthy, smtp_checked_at, build, backups, app_backups, uptime_seconds, data_free_gib, uploads_free_gib, event_retention_days]
                 properties:
                   version: { type: string }
                   database_integrity_ok: { type: boolean, description: "The boot integrity check passed" }
@@ -19271,6 +19271,19 @@ paths:
                       newest_complete: { type: boolean, nullable: true, description: "false: no BACKUP_COMPLETE; null: the backup cannot be looked into" }
                       newest_size_mib: { type: number, nullable: true, description: "Superadmin only" }
                       newest_size_exact: { type: boolean, nullable: true, description: "Superadmin only: false when the size walk stopped at its bound (a floor)" }
+                  app_backups:
+                    type: object
+                    additionalProperties: false
+                    description: "The backups the app makes itself (Settings, Backups): how many, the newest, how they are encrypted and the last attempt. Never a path, a file name or the key."
+                    properties:
+                      count: { type: integer, minimum: 0, maximum: 9007199254740991 }
+                      newest_at: { type: string, format: date-time, nullable: true }
+                      encryption: { type: string, enum: [server_key, passphrase, "off", broken] }
+                      key_saved: { type: boolean, nullable: true, description: "server_key only: a superadmin confirmed they saved the key in use" }
+                      last_ok: { type: boolean, nullable: true, description: "Whether the last attempt made a backup; null before the first" }
+                      last_at: { type: string, format: date-time, nullable: true }
+                      interval_hours: { type: integer, minimum: 0, maximum: 720, description: "0: the schedule is off (BACKUP_INTERVAL_HOURS=0)" }
+                      restore_waiting: { type: boolean, description: "A restore is staged for the next start" }
                   uptime_seconds: { type: integer, format: int64, minimum: 0, maximum: 9007199254740991 }
                   data_free_gib: { type: number, nullable: true, description: "Free space on the data volume in GiB, one decimal; null when it cannot be read" }
                   uploads_free_gib: { type: number, nullable: true, description: "Free space on the uploads volume in GiB, one decimal; null when it cannot be read" }
@@ -19282,22 +19295,22 @@ paths:
                     type: object
                     nullable: true
                     additionalProperties: false
-                    description: "The self-healing watchdog's state (lib/watchdog.js): when it last ran, whether it is paused, and each of its five checks in words. Never a path, address or driver message."
+                    description: "The self-healing watchdog's state (lib/watchdog.js): when it last ran, whether it is paused, and each of its six checks in words. Never a path, address or driver message."
                     properties:
                       last_run_at: { type: string, format: date-time, nullable: true, description: "null until the first check (a minute after start; never under NODE_ENV=test)" }
                       paused: { type: string, nullable: true, enum: [maintenance, null] }
                       checks:
                         type: array
-                        maxItems: 5
+                        maxItems: 6
                         items:
                           type: object
                           additionalProperties: false
                           required: [check, name, state]
                           properties:
-                            check: { type: string, enum: [database, mail, disk, queues, errors] }
+                            check: { type: string, enum: [database, mail, cxone, disk, queues, errors] }
                             name: { type: string, maxLength: 40 }
                             state: { type: string, enum: [ok, skipped, watching, attention, unknown], description: "watching: failed once, checked again next time; attention: failed twice in a row, superadmins emailed" }
-                            skipped: { type: string, enum: [mail_off, held] }
+                            skipped: { type: string, enum: [mail_off, held, not_set, not_wired] }
                             problem: { type: string, maxLength: 300 }
                             advice: { type: string, maxLength: 300 }
                             since: { type: string, format: date-time }
@@ -19413,6 +19426,271 @@ paths:
               schema: { type: string }
         "401": { $ref: '#/components/responses/Unauthorized' }
         "403": { $ref: '#/components/responses/Forbidden' }
+
+  /api/admin/backups:
+    get:
+      tags: [Admin - Settings]
+      summary: The app's backups and how they are made (Settings, Backups)
+      security: [{ sessionAuth: [] }]
+      description: >
+        How backups are encrypted (this server's key, BACKUP_PASSPHRASE, or not
+        at all), the schedule, the newest backup and the last attempt, whether a
+        superadmin has saved the backup key, a restore waiting for the next start,
+        and every backup kept, newest first (its file name, size, when it was
+        made, how it is encrypted and the version that made it). Never a path or
+        the key. Needs `settings.view`; 60 reads a minute per address. Never cached.
+      responses:
+        default: { $ref: '#/components/responses/UnexpectedError' }
+        "500": { $ref: '#/components/responses/InternalError' }
+        "429": { $ref: '#/components/responses/TooManyRequests' }
+        "400": { $ref: '#/components/responses/QueryParamRepeated' }
+        "200":
+          description: The overview and the list
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BackupOverview' }
+        "401": { $ref: '#/components/responses/Unauthorized' }
+        "403": { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [Admin - Settings]
+      summary: Make a backup now (superadmin)
+      security: [{ sessionAuth: [], csrfHeader: [] }]
+      description: >
+        Copies the database (SQLite's online backup), every attachment and the
+        two keys whose loss breaks links already sent (.grading-secret,
+        .unsubscribe-secret) into one file, encrypted as the overview says, then
+        keeps the newest BACKUP_KEEP. Never the logs, staged uploads, the mail
+        server password's key, the backup key or earlier backups. Waits up to 15
+        seconds for it, else answers 202 and the backup appears in the list when
+        done. Needs `ops.backup` (superadmin only). Recorded as the `backup`
+        settings event `backup_made` (or `backup_failed`). The admin is asked again before
+        the file is kept. Destructive-admin rate limit.
+      responses:
+        default: { $ref: '#/components/responses/UnexpectedError' }
+        "500": { description: "`backup_failed`, `backup_passphrase_short`, `backup_key_unreadable` or `backup_admin_access_ended`: no backup was kept." }
+        "429": { $ref: '#/components/responses/TooManyRequests' }
+        "200":
+          description: The backup was made
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [ok, name, bytes, encrypted, files]
+                properties:
+                  ok: { type: boolean }
+                  name: { type: string, pattern: '^hackarena-[0-9]{8}T[0-9]{6}Z(-[0-9]+)?[.]habk$' }
+                  bytes: { type: integer, minimum: 0, maximum: 9007199254740991 }
+                  encrypted: { type: boolean }
+                  key_kind: { type: string, nullable: true, enum: [server_key, passphrase, null] }
+                  files: { type: integer, minimum: 1, maximum: 9007199254740991 }
+                  ms: { type: integer, minimum: 0, maximum: 9007199254740991 }
+        "202": { description: "Still being made: it appears in the list when done (`{running: true}`)." }
+        "401": { $ref: '#/components/responses/Unauthorized' }
+        "403": { $ref: '#/components/responses/CsrfRefused' }
+        "409": { description: "`backup_running`: one is already being made, or `backup_stopping`." }
+        "415": { $ref: '#/components/responses/UnsupportedMediaType' }
+
+  /api/admin/backups/{name}/download:
+    get:
+      tags: [Admin - Settings]
+      summary: Download a backup (superadmin)
+      security: [{ sessionAuth: [] }]
+      description: >
+        The backup file, as made: encrypted unless backups are not. Needs
+        `ops.backup` (superadmin only). Recorded as the `backup` settings event
+        `backup_downloaded`. Never cached. 60 a minute per address.
+      parameters:
+        - { name: name, in: path, required: true, schema: { type: string, pattern: '^hackarena-[0-9]{8}T[0-9]{6}Z(-[0-9]+)?[.]habk$' } }
+      responses:
+        default: { $ref: '#/components/responses/UnexpectedError' }
+        "500": { $ref: '#/components/responses/InternalError' }
+        "429": { $ref: '#/components/responses/TooManyRequests' }
+        "400": { $ref: '#/components/responses/QueryParamRepeated' }
+        "200":
+          description: The backup file, as an attachment
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        "401": { $ref: '#/components/responses/Unauthorized' }
+        "403": { $ref: '#/components/responses/Forbidden' }
+        "404": { description: "`backup_not_found`: no backup of that name is kept." }
+
+  /api/admin/backups/key/reveal:
+    post:
+      tags: [Admin - Settings]
+      summary: Show this server's backup key (superadmin)
+      security: [{ sessionAuth: [], csrfHeader: [] }]
+      description: >
+        The key this server's backups are encrypted with (8 groups of 4 letters
+        and digits), made now if there is none yet, and its fingerprint. Only
+        while backups use the server's key (not BACKUP_PASSPHRASE, not off).
+        Needs `ops.backup` (superadmin only); refused while viewing as someone
+        else. Recorded as the `backup` settings event `backup_key_viewed`, naming only
+        the fingerprint. Never cached; 10 a minute per address.
+      responses:
+        default: { $ref: '#/components/responses/UnexpectedError' }
+        "500": { $ref: '#/components/responses/InternalError' }
+        "429": { $ref: '#/components/responses/TooManyRequests' }
+        "200":
+          description: The key
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [key, fingerprint]
+                properties:
+                  key: { type: string, pattern: '^([0-9A-Z]{4}-){7}[0-9A-Z]{4}$' }
+                  fingerprint: { type: string, pattern: '^[0-9a-f]{16}$' }
+        "401": { $ref: '#/components/responses/Unauthorized' }
+        "403": { description: "`csrf_invalid`, `permission_denied` or `impersonation_refused`." }
+        "409": { description: "`backup_key_not_in_use`: backups use BACKUP_PASSPHRASE, are not encrypted, or the key file cannot be read." }
+        "415": { $ref: '#/components/responses/UnsupportedMediaType' }
+
+  /api/admin/backups/key/saved:
+    post:
+      tags: [Admin - Settings]
+      summary: Confirm the backup key is saved (superadmin)
+      security: [{ sessionAuth: [], csrfHeader: [] }]
+      description: >
+        "I have saved it": the fingerprint the reveal answered must be the key in
+        use. Until then Settings and the admin header say the key is not saved.
+        Needs `ops.backup`. Recorded as the `backup` settings event `backup_key_saved`.
+        10 a minute per address.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [fingerprint]
+              properties:
+                fingerprint: { type: string, pattern: '^[0-9a-f]{16}$' }
+      responses:
+        default: { $ref: '#/components/responses/UnexpectedError' }
+        "500": { $ref: '#/components/responses/InternalError' }
+        "429": { $ref: '#/components/responses/TooManyRequests' }
+        "200":
+          description: Recorded
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: { type: boolean }
+                  mode: { type: string, enum: [server_key] }
+                  saved: { type: object, nullable: true, properties: { at: { type: string, format: date-time } } }
+        "400": { description: "`backup_key_fingerprint_required`." }
+        "401": { $ref: '#/components/responses/Unauthorized' }
+        "403": { $ref: '#/components/responses/CsrfRefused' }
+        "409": { description: "`backup_key_changed`: that is not the key in use now." }
+        "415": { $ref: '#/components/responses/UnsupportedMediaType' }
+
+  /api/admin/backups/restore:
+    post:
+      tags: [Admin - Settings]
+      summary: Restore from an uploaded backup at the next start (superadmin)
+      security: [{ sessionAuth: [], csrfHeader: [] }]
+      description: >
+        Checks the uploaded backup end to end (its encryption, every file's
+        SHA-256 and the whole set's) and stages it: the next time the server
+        starts, before anything reads the data, the current database,
+        attachments and keys move to a `replaced-<time>` folder in the data
+        folder and the backup's take their place; then the email choice is made
+        (as scripts/restore-mail.sh does). `key` is needed only for a backup
+        made by another server (its key or passphrase). A backup made by a newer
+        version is refused. Needs `ops.backup` (superadmin only) and `confirm:
+        "restore"`. Recorded as the `backup` settings event `backup_restore_staged` (or
+        `backup_restore_refused`). At most RESTORE_UPLOAD_MAX_MB (4096) MB. The admin is
+        asked again before the restore is staged. Destructive-admin rate limit.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file, confirm, mail_choice]
+              properties:
+                file: { type: string, format: binary }
+                key: { type: string, maxLength: 1024 }
+                confirm: { type: string, enum: [restore] }
+                mail_choice: { type: string, enum: [mark_sent, resend] }
+      responses:
+        default: { $ref: '#/components/responses/UnexpectedError' }
+        "500": { $ref: '#/components/responses/InternalError' }
+        "429": { $ref: '#/components/responses/TooManyRequests' }
+        "200":
+          description: Staged for the next start
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BackupStaged' }
+        "400": { description: "`restore_file_required`, `restore_confirm_required`, `restore_mail_choice_required`, `restore_key_invalid`, `backup_not_a_backup`, `backup_damaged`, `backup_format_unknown`, `backup_no_database`, `backup_key_required`, `backup_key_wrong`, `backup_key_kind`, `backup_key_malformed` or `backup_passphrase_short`." }
+        "401": { $ref: '#/components/responses/Unauthorized' }
+        "403": { $ref: '#/components/responses/CsrfRefused' }
+        "409": { description: "`restore_newer_version`, `restore_busy` or `backup_stage_busy`." }
+        "413": { description: "The upload is larger than RESTORE_UPLOAD_MAX_MB." }
+        "415": { $ref: '#/components/responses/UnsupportedMediaType' }
+    delete:
+      tags: [Admin - Settings]
+      summary: Cancel the restore waiting for the next start (superadmin)
+      security: [{ sessionAuth: [], csrfHeader: [] }]
+      description: >
+        The server keeps its data at the next start. Needs `ops.backup`. Recorded
+        as the `backup` settings event `backup_restore_cancelled`. Destructive-admin rate
+        limit.
+      responses:
+        default: { $ref: '#/components/responses/UnexpectedError' }
+        "500": { $ref: '#/components/responses/InternalError' }
+        "429": { $ref: '#/components/responses/TooManyRequests' }
+        "200":
+          description: Cancelled
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: false, properties: { ok: { type: boolean } } }
+        "401": { $ref: '#/components/responses/Unauthorized' }
+        "403": { $ref: '#/components/responses/CsrfRefused' }
+        "404": { description: "`restore_not_staged`: no restore is waiting." }
+        "415": { $ref: '#/components/responses/UnsupportedMediaType' }
+
+  /api/admin/backups/{name}/restore:
+    post:
+      tags: [Admin - Settings]
+      summary: Restore from a kept backup at the next start (superadmin)
+      security: [{ sessionAuth: [], csrfHeader: [] }]
+      description: >
+        As the upload, from one of the backups kept here, opened with this
+        server's key or passphrase. Needs `ops.backup`, `confirm: "restore"` and
+        the email choice. Destructive-admin rate limit.
+      parameters:
+        - { name: name, in: path, required: true, schema: { type: string, pattern: '^hackarena-[0-9]{8}T[0-9]{6}Z(-[0-9]+)?[.]habk$' } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [confirm, mail_choice]
+              properties:
+                confirm: { type: string, enum: [restore] }
+                mail_choice: { type: string, enum: [mark_sent, resend] }
+      responses:
+        default: { $ref: '#/components/responses/UnexpectedError' }
+        "500": { $ref: '#/components/responses/InternalError' }
+        "429": { $ref: '#/components/responses/TooManyRequests' }
+        "200":
+          description: Staged for the next start
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BackupStaged' }
+        "400": { description: "`restore_confirm_required`, `restore_mail_choice_required`, `backup_damaged`, `backup_key_required` (the key that made it is no longer this server's) or another of the upload's checks." }
+        "401": { $ref: '#/components/responses/Unauthorized' }
+        "403": { $ref: '#/components/responses/CsrfRefused' }
+        "404": { description: "`backup_not_found`." }
+        "409": { description: "`restore_newer_version` or `restore_busy`." }
+        "415": { $ref: '#/components/responses/UnsupportedMediaType' }
 
   /api/admin/retention/purge:
     post:
@@ -21437,6 +21715,82 @@ components:
           description: "`off`: email only, no mail server set. `not_set`: Checkmarx One only, no default key. `unknown`: not checked since the server started or the setting changed."
         checked_at: { type: string, format: date-time, nullable: true }
         fix: { $ref: '#/components/schemas/ConnectionFix' }
+    BackupStaged:
+      type: object
+      additionalProperties: false
+      required: [staged, restart]
+      properties:
+        staged: { $ref: '#/components/schemas/BackupStagedRecord' }
+        restart:
+          type: object
+          additionalProperties: false
+          properties:
+            supported: { type: boolean, description: "Whether Settings, Update and recovery, can restart this server (POST /api/admin/restart)" }
+    BackupStagedRecord:
+      type: object
+      additionalProperties: false
+      properties:
+        staged_at: { type: string, format: date-time }
+        staged_by: { type: string }
+        backup_created_at: { type: string, format: date-time }
+        app_version: { type: string, nullable: true }
+        mail_choice: { type: string, enum: [mark_sent, resend] }
+        source: { type: string, description: "upload, or the name of the kept backup" }
+    BackupOverview:
+      type: object
+      additionalProperties: false
+      properties:
+        encryption: { type: string, enum: [server_key, passphrase, "off", broken] }
+        encryption_problem: { type: string, nullable: true, enum: [passphrase_short, key_unreadable, null] }
+        key_saved: { type: boolean, nullable: true }
+        key_saved_at: { type: string, format: date-time, nullable: true }
+        count: { type: integer, minimum: 0, maximum: 9007199254740991 }
+        newest_at: { type: string, format: date-time, nullable: true }
+        last:
+          type: object
+          nullable: true
+          properties:
+            at: { type: string, format: date-time }
+            ok: { type: boolean }
+            name: { type: string }
+            bytes: { type: integer, minimum: 0, maximum: 9007199254740991 }
+            encrypted: { type: boolean }
+            code: { type: string }
+            reason: { type: string, enum: [scheduled, manual] }
+        running: { type: boolean }
+        schedule:
+          type: object
+          additionalProperties: false
+          properties:
+            interval_hours: { type: integer, minimum: 0, maximum: 720 }
+            keep: { type: integer, minimum: 1, maximum: 365 }
+        folder:
+          type: object
+          additionalProperties: false
+          properties:
+            custom: { type: boolean, description: "APP_BACKUP_DIR names the folder" }
+            same_disk_as_data: { type: boolean, nullable: true }
+        staged_restore: { allOf: [{ $ref: '#/components/schemas/BackupStagedRecord' }], nullable: true }
+        backups:
+          type: array
+          maxItems: 365
+          items:
+            type: object
+            additionalProperties: false
+            properties:
+              name: { type: string }
+              bytes: { type: integer, minimum: 0, maximum: 9007199254740991 }
+              created_at: { type: string, format: date-time }
+              encrypted: { type: boolean, nullable: true }
+              key_kind: { type: string, nullable: true, enum: [server_key, passphrase, null] }
+              app_version: { type: string, nullable: true }
+              readable: { type: boolean }
+        restart:
+          type: object
+          additionalProperties: false
+          properties:
+            supported: { type: boolean }
+        restore_upload_max_mb: { type: integer, minimum: 1, maximum: 65536 }
     ConnectionNotice:
       type: object
       additionalProperties: false

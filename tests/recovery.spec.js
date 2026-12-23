@@ -101,8 +101,13 @@ test.beforeAll(async () => {
     await grantEventAdmin(sa, csrf, comp.id, U.ea.id);
     // The account whose details must never reach the report.
     U.plant = await makeParticipant(sa, csrf, "recplant");
-    const p = await sa.put(`/api/admin/participants/${U.plant.id}`, { headers: H(csrf), data: { first_name: PLANT.first, last_name: PLANT.last } });
+    const p = await sa.put(`/api/admin/participants/${U.plant.id}`, { headers: H(csrf), data: { firstName: PLANT.first, lastName: PLANT.last } });
     expect(p.ok(), `plant: ${await p.text()}`).toBeTruthy();
+    // Control: the names are stored, so their absence from the report means something.
+    const Database = require("better-sqlite3");
+    const db = new Database(TEST_DB_PATH, { readonly: true });
+    try { expect(db.prepare("SELECT COUNT(*) c FROM users WHERE first_name=? AND last_name=?").get(PLANT.first, PLANT.last).c).toBe(1); }
+    finally { db.close(); }
   } finally { await sa.dispose(); }
 });
 

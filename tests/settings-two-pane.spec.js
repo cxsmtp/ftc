@@ -31,12 +31,12 @@ const { adminLogin, clickTab, openSettingsSection } = require("./ui-admin-helper
 
 test.use({ baseURL: BASE });
 
-const EXPECTED = ["signin", "staff-teams", "cxone-audit", "general", "branding", "email", "support", "health", "recovery"];
+const EXPECTED = ["signin", "staff-teams", "cxone-audit", "general", "branding", "email", "support", "health", "recovery", "backups"];
 // The whole list as rendered, captions included, in order.
 const EXPECTED_MENU = [
   "PEOPLE", "Sign-in", "Staff teams",
   "RECORDS", "CxOne API audit",
-  "SYSTEM", "General", "Branding", "Email (SMTP)", "Get help", "About & health", "Update & recovery",
+  "SYSTEM", "General", "Branding", "Email (SMTP)", "Get help", "About & health", "Update & recovery", "Backups",
 ];
 
 async function openSettings(page) {

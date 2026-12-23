@@ -68,6 +68,10 @@ const SETTINGS_CARD_ROUTES = {
   // superadmin only) are drawn only where adminCan('ops.recovery') says so
   // (tests/recovery.spec.js).
   "recovery-card": ["GET /api/admin/recovery", "GET /api/admin/system-health"],
+  // Backups: its read; making, downloading and restoring one and the key
+  // (ops.backup, superadmin only) are drawn only where adminCan('ops.backup') says
+  // so (tests/backups-ui.spec.js).
+  "backups-card": ["GET /api/admin/backups"],
   // The Checkmarx One API activity table: the audit trail's own read, narrowed
   // to the Checkmarx One activity.
   "cxone-audit-card": ["GET /api/admin/audit"],

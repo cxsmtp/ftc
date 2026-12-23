@@ -590,6 +590,10 @@
            poll's cxone_withdrawals_attention, which only a superadmin is sent,
            and [hidden] otherwise. Its button leads to the Settings card. -->
       <div id="cxone-withdrawal-banner" class="smtp-banner cxone-withdrawal-banner" role="status" hidden></div>
+      <!-- v9.10.0 — backups need a superadmin: the backup key is not saved yet, or
+           a restore waits for the next start. Static for the #smtp-banner reason;
+           filled from the alerts poll's backup_* keys, sent to ops.backup only. -->
+      <div id="backup-banner" class="smtp-banner backup-banner" role="status" hidden></div>
       <!-- THE EVENT WORKSPACE. Opened from the Events list (or a template, a
            clone, a create); hidden on every cross-event page. Its pieces:
              #ws-record          the record header (static per render: kind,
@@ -1546,6 +1550,15 @@
               <div class="card settings-card" id="recovery-card" style="display:none">
                 <div class="settings-card-head"><h3 class="settings-heading">Update &amp; recovery</h3><span data-help="settings.recovery" data-help-label="Update and recovery"></span></div>
                 <div id="recovery-body" role="status"></div>
+              </div>
+            </div>
+            <div class="settings-section" data-settings-section="backups" data-settings-group="system" data-settings-label="Backups">
+              <!-- v9.10.0 — Backups (features/backups-admin.js loadBackupsCard:
+                   GET /api/admin/backups; making, downloading and restoring one and
+                   the backup key are ops.backup's, a superadmin's). -->
+              <div class="card settings-card" id="backups-card" style="display:none">
+                <div class="settings-card-head"><h3 class="settings-heading">Backups</h3><span data-help="settings.backups" data-help-label="Backups"></span></div>
+                <div id="backups-body"></div>
               </div>
             </div>
           </div>

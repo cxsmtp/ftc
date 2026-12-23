@@ -106,6 +106,16 @@ function serverEnv(i) {
     // whatever the developer's shell holds (tests/about-health.spec.js spawns
     // its own server with them set).
     BACKUP_DIR: "",
+    // Settings → Backups: the app's own backups in DATA_DIR/app-backups, encrypted
+    // with the server's key, nothing scheduled (no timer runs under test), and the
+    // upload cap at its default, whatever a developer's shell holds
+    // (tests/backups.api.spec.js and tests/backups-restore.spec.js set their own).
+    APP_BACKUP_DIR: "",
+    BACKUP_INTERVAL_HOURS: "24",
+    BACKUP_KEEP: "14",
+    BACKUP_PASSPHRASE: "",
+    BACKUP_ENCRYPTION: "",
+    RESTORE_UPLOAD_MAX_MB: "4096",
     BUILD_COMMIT: "",
     BUILD_TIME: "",
     RELEASE_CHANNEL: "",

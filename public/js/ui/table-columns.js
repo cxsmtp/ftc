@@ -894,6 +894,9 @@ export const PLAIN_TABLES = {
   // Settings → CxOne API audit (features/settings-admin.js loadCxoneAuditCard):
   // the audit trail narrowed to Checkmarx One; Time carries the instant as
   // data-sort-value. Sorts and filters the page shown, as the Audit pane does.
+  // Settings → Backups (features/backups-admin.js): every backup kept is on
+  // screen. Made and Size carry sortable values (data-sort-value).
+  backups: { noun: 'backup', paged: false, cols: { made: { filter: 'date', grow: true }, encrypted: { filter: 'enum' }, version: { filter: 'enum' }, actions: { sort: false, filter: null, fixed: true } } },
   'cxone-audit': { noun: 'record', cols: { at: { filter: 'date' }, activity: { grow: true, filter: 'enum' }, event: { filter: 'enum' }, result: { filter: 'enum' }, detail: { grow: true } } },
   audit: { noun: 'record', cols: { when: { filter: 'date' }, activity: { grow: true }, type: { filter: 'enum' }, outcome: { filter: 'enum' }, details: { sort: false, filter: null, fixed: true } } },
   // An event's Team & reports section (features/event-team.js): every row is on

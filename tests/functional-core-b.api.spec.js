@@ -638,7 +638,11 @@ test.describe("Detached email fan-out is countable (v7.15.15)", () => {
     // `[a,b,c,d].every(...)` helper (or a gauge registry) is exactly how a new
     // detached-work source gets added to the registry and silently never waited
     // on — the shape here is what makes an omission visible in review.
-    const FLAGS = ["auditDrained", "cxoneDrained", "mailDrained", "reconcileDrained", "withdrawalDrained", "certificatesDrained"];
+    // v9.10.0 — and a backup in flight (lib/backups.js): stopBackups cancels it
+    // first, and the drain waits for it to stop, as its database copy reads the
+    // connection closed below.
+    expect(drain, "the shutdown drain must wait on a backup in flight").toMatch(/const\s+backupsDrained\s*=\s*!\s*require\("\.\/lib\/backups"\)\.backupsBusy\(\)/);
+    const FLAGS = ["auditDrained", "cxoneDrained", "mailDrained", "reconcileDrained", "withdrawalDrained", "certificatesDrained", "backupsDrained"];
     for (const flag of FLAGS) {
       expect(drain, `${flag} must stay a literal const in the drain — do not collapse the gauges into a helper`)
         .toMatch(new RegExp("const\\s+" + flag + "\\s*="));
@@ -650,6 +654,7 @@ test.describe("Detached email fan-out is countable (v7.15.15)", () => {
     const shutdown = src.slice(src.indexOf("function gracefulShutdown"), src.indexOf("const drainAndClose"));
     expect(shutdown, "the certificate worker is stopped before the drain").toMatch(/\bstopCertificateDispatcher\(\)/);
     expect(shutdown, "the team-report worker is stopped before the drain").toMatch(/\.stopTeamReports\(\)/);
+    expect(shutdown, "the backup schedule is stopped, and a backup in flight cancelled, before the drain").toMatch(/\.stopBackups\(\)/);
   });
 
   test("/metrics exposes the gauge", async () => {
@@ -8486,7 +8491,10 @@ test.describe("Docs hygiene", () => {
         }
         const wants = chain.some(x => /\brequireParticipant\b/.test(x))
           ? ["participantAuthzDenied(", "impersonatingHandDenied(", "participantSessionDenied("] : ["adminAuthzDenied("];
-        const firstWrite = handler.search(/\.run\s*\(/);
+        // A durable write is a statement run, or a named commit step (a function
+        // whose name opens `commit` and a capital: lib/backups.js
+        // commitStagedRestore, the synchronous rename that stages a checked restore).
+        const firstWrite = handler.search(/\.run\s*\(|\bB\.commit[A-Z]\w*\s*\(|\bcommit[A-Z]\w*\s*\(/);
         for (const want of wants) {
           const at = handler.indexOf(want);
           if (at < 0) { bad.push(`${where}: parses its body after its guard and never re-asks ${want}`); continue; }
@@ -8821,6 +8829,15 @@ test.describe("Docs hygiene", () => {
         "runs the route's `recheck` (adminAuthzDenied at the connection's own permission) synchronously right before it and " +
         "rolls nothing back on a refusal; a plain check writes nothing at all (lock: the recheck arm of " +
         "tests/connection-safety.api.spec.js)",
+      "/api/admin/backups": "its writes are lib/backups.js runBackup's: the backup file takes its name only after the " +
+        "route's `recheck` (adminAuthzDenied at ops.backup) runs synchronously right before the rename, and a refusal keeps " +
+        "nothing (its part file removed, the failure recorded); the database copy before it is a temporary file (lock: " +
+        "tests/backups.api.spec.js)",
+      "/api/admin/backups/restore": "its one durable write is lib/backups.js commitStagedRestore, the synchronous rename " +
+        "of the checked backup into restore-pending/ready, made in the handler right after adminAuthzDenied at ops.backup with " +
+        "no await between (a refusal discards the checked copy); what checkRestore awaits writes only its own temporary folder",
+      "/api/admin/backups/:name/restore": "the upload's shape, from a listed backup: adminAuthzDenied at ops.backup, then " +
+        "commitStagedRestore, with no await between; checkRestore's awaits write only its own temporary folder",
       "/api/admin/competitions/:id/team-report/send": "nothing is awaited before the route's own adminAuthzDenied(req); " +
         "lib/team-reports.js runReport then builds the report and stores the lead owners synchronously, and what it awaits " +
         "is the sends of that one act, recorded as they finish. A revocation during a send stops nothing already authorised",
