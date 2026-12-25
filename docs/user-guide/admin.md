@@ -4814,6 +4814,13 @@ status** moves it and emails the requester. Use **Waiting for reply** when you
 need something from them: their reply moves it back to **In progress**, and a
 reply to a **Completed** or **Declined** request reopens it as **New**.
 
+Some cases are opened by **the server's watchdog**, with High priority: when
+one of its health checks is still failing at its third check in a row (see the
+[Superadmin guide](superadmin.md#the-watchdog)). They are listed under that name
+and have no requester to email, so an answer or a status change on one reaches
+only the rest of the team. The watchdog adds a note when the check passes again,
+and closes the case then if nobody has answered it or changed its status.
+
 A request belongs to the account that raised it: deleting that account deletes
 its requests. An answer from a team member whose account is later deleted stays
 in the conversation as *A former team member*. Raising, answering and every

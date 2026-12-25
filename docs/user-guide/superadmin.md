@@ -1304,6 +1304,17 @@ emailed:
 - **Needs attention** when the check fails twice in a row, with what to do;
 - **Working again** when a check that needed attention passes.
 
+When a check is still failing at its third check in a row, the watchdog also
+opens a **High** support case on the **Support** page, opened by "The server's
+watchdog". It says what was found and what to do, and the support team is
+emailed about it as for any new request. You can answer it and move it like any
+case. Under About & health the check names the case, as a link for the support
+team. While the case is open, another problem on the same check is added to it
+rather than opening a second case. When the check passes again, the watchdog
+adds a "Working again" note and closes the case, unless someone has already
+answered it or changed its status: then it is left for them to close. No case is
+opened when **Get help** sends requests by email.
+
 Each of these is also on the Audit page. While maintenance mode is on the
 watchdog pauses. It never rolls the server's version back: on a server set up with the
 Podman installer, `podman auto-update` does that for a release that does not

@@ -6229,6 +6229,9 @@ const _watchdog = _watchdogLib.createWatchdog({
   },
   notify: _watchdogNotify,
   record: (type, details) => recordOrphanedAuditEvent("system", "watchdog", type, "system", details),
+  // A problem still failing CASE_AFTER checks opens a support case for the team.
+  openCase: (check, code, info, existing) => require("./lib/support-watchdog").openWatchdogCase(check, code, info, existing),
+  resolveCase: (id, check, code, info) => require("./lib/support-watchdog").resolveWatchdogCase(id, check, code, info),
   now,
   // The watchdog keeps its state in a settings row, read once here.
   load: () => {
