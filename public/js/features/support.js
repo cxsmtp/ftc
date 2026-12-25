@@ -321,7 +321,8 @@ export async function openSupportRequest(id) {
 
 function _teamShow(dlg, req, statuses) {
   const r0 = req.requester;
-  const who = r0 ? `<p class="sup-who">Raised by <strong>${esc(r0.name || r0.email || 'a deleted account')}</strong>${r0.email ? ` <span class="t-muted">${esc(r0.email)}</span>` : ''} on ${esc(fmtDt(req.created_at, 'long'))}</p>` : '';
+  const who = r0 ? `<p class="sup-who">Raised by <strong>${esc(r0.name || r0.email || 'a deleted account')}</strong>${r0.email ? ` <span class="t-muted">${esc(r0.email)}</span>` : ''} on ${esc(fmtDt(req.created_at, 'long'))}</p>`
+    : req.opened_by === 'watchdog' ? `<p class="sup-who">Opened by <strong>the server's watchdog</strong> on ${esc(fmtDt(req.created_at, 'long'))}. It notes here when the check passes again, and closes the case then if nobody has answered or moved it.</p>` : '';
   const opts = statuses.map(s => `<option value="${esc(s.id)}"${s.id === req.status ? ' selected' : ''}>${esc(s.label)}</option>`).join('');
   _paint(dlg, req.subject, `${_factsHtml(req)}${who}${_conversationHtml(req, { team: true })}
     <form class="sup-form" id="sup-team-form" novalidate>

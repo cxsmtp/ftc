@@ -3724,7 +3724,9 @@ db.exec(`
 // with no foreign key, so a support-team member's deletion leaves the
 // conversation readable ("a former team member"); names are read live, never
 // stored. Numbers come from `support_counters`, one row per kind, so a deleted
-// request's number is never handed out again. No `DATA_DIR` child.
+// request's number is never handed out again. No `DATA_DIR` child. A request
+// with NO requester (requester_id NULL) is the watchdog's own case
+// (lib/support-watchdog.js); a person's request always names its account.
 db.exec(`
   CREATE TABLE IF NOT EXISTS support_counters (
     kind TEXT PRIMARY KEY CHECK(kind IN ('case','enhancement')),
@@ -3736,7 +3738,7 @@ db.exec(`
     subject      TEXT NOT NULL,
     priority     TEXT CHECK(priority IS NULL OR priority IN ('low','normal','high','urgent')),
     status       TEXT NOT NULL DEFAULT 'new' CHECK(status IN ('new','in_progress','waiting','completed','declined')),
-    requester_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    requester_id TEXT REFERENCES users(id) ON DELETE CASCADE,
     created_at   TEXT NOT NULL,
     updated_at   TEXT NOT NULL
   );
@@ -3760,6 +3762,44 @@ db.exec(`
   );
   CREATE INDEX IF NOT EXISTS idx_support_status_history_request ON support_status_history(request_id, id);
 `);
+
+// v9.11.0 — support_requests.requester_id may be NULL (the watchdog's cases).
+// NOT NULL lives in the table definition, so a database made by 9.8–9.10 is
+// rebuilt once: the DDL is the stored SQL with that one clause dropped (never a
+// pasted copy), foreign_keys OFF and legacy_alter_table ON across the RENAME
+// (support_messages and support_status_history keep naming support_requests),
+// foreign_key_check after, then the two indexes the DROP took are made again.
+// Guarded on the stored SQL, so it runs once; a fresh database skips it.
+try {
+  const row = db.prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='support_requests'").get();
+  const NOT_NULL_RE = /(requester_id\s+TEXT)\s+NOT\s+NULL(\s+REFERENCES)/i;
+  if (row && row.sql && NOT_NULL_RE.test(row.sql)) {
+    const ddl = row.sql.replace(NOT_NULL_RE, "$1$2").replace(/CREATE TABLE\s+(?:IF NOT EXISTS\s+)?"?support_requests"?/i, "CREATE TABLE support_requests_v2");
+    const cols = db.prepare("PRAGMA table_info(support_requests)").all().map(c => c.name).join(",");
+    const fkWasOn = db.prepare("PRAGMA foreign_keys").get().foreign_keys;
+    db.pragma("foreign_keys = OFF");
+    db.pragma("legacy_alter_table = ON");
+    try {
+      db.transaction(() => {
+        db.exec("DROP TABLE IF EXISTS support_requests_v2");
+        db.exec(ddl);
+        db.exec(`INSERT INTO support_requests_v2 (${cols}) SELECT ${cols} FROM support_requests`);
+        db.exec("DROP TABLE support_requests");
+        db.exec("ALTER TABLE support_requests_v2 RENAME TO support_requests");
+        db.exec(`CREATE INDEX IF NOT EXISTS idx_support_requests_requester ON support_requests(requester_id, created_at);
+          CREATE INDEX IF NOT EXISTS idx_support_requests_updated ON support_requests(updated_at);`);
+        const orphans = db.prepare("PRAGMA foreign_key_check").all().filter(o => /^support_/.test(o.table));
+        if (orphans.length) throw new Error(`foreign_key_check reported ${orphans.length} orphaned row(s)`);
+      })();
+      console.log("[migration] support_requests.requester_id may be NULL (the watchdog's cases)");
+    } finally {
+      db.pragma("legacy_alter_table = OFF");
+      if (fkWasOn) db.pragma("foreign_keys = ON");
+    }
+  }
+} catch (e) {
+  console.error("support_requests requester migration failed:", e.message);
+}
 
 // ── Prepared-statement memo (installed AFTER every migration above) ──────────
 //

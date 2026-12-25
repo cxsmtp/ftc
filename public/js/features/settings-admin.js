@@ -872,6 +872,14 @@ function _backupRows(b,su){
 // chip first, then the server's own words (problem, what to do), never
 // written here. Rows are [label, text, html]: the html, when given, is drawn.
 const _WD_SKIPPED={mail_off:'Not checked: email is off',held:'Not checked: the server is out of service',not_set:'Not checked: no default Checkmarx One key is set'};
+// The support case the watchdog opened for a check (lib/support-watchdog.js):
+// a door to it for the support team, its number for anyone else.
+function _wdCaseLine(c){
+  if(typeof c.case_id!=='string'||!c.case_id)return '';
+  return adminCan('support.manage')
+    ?` <span class="wd-line">Support case <button type="button" class="link-btn" data-action="sup-team-open" data-id="${esc(c.case_id)}">${esc(c.case_id)}</button></span>`
+    :` <span class="wd-line">Support case ${esc(c.case_id)}</span>`;
+}
 function _wdChip(cls,word){ return `<span class="badge wd-chip ${cls}">${esc(word)}</span>`; }
 function _watchdogRows(w){
   if(!w)return [['Status','Not available on this server']];
@@ -885,7 +893,7 @@ function _watchdogRows(w){
     }else if(c.state==='skipped'){
       rows.push([label,_WD_SKIPPED[c.skipped]||'Not checked']);
     }else if(c.state==='attention'){
-      rows.push([label,'',`${_wdChip('red','Needs attention')} <span class="wd-line">${esc(c.problem)}</span> <span class="wd-line"><strong>What to do:</strong> ${esc(c.advice)}</span>`]);
+      rows.push([label,'',`${_wdChip('red','Needs attention')} <span class="wd-line">${esc(c.problem)}</span> <span class="wd-line"><strong>What to do:</strong> ${esc(c.advice)}</span>${_wdCaseLine(c)}`]);
     }else if(c.state==='watching'){
       rows.push([label,'',`${_wdChip('amber','Checking again')} <span class="wd-line">${esc(c.problem)}</span>`]);
     }else{

@@ -211,7 +211,7 @@ lib/*.js               # 85 shared backend modules — regenerate this list from
                        #   impersonation, invitation-claim, late-entry, leaderboard, lockout, log, log-sort,
                        #   countries, login-code, login-method, marketing-analytics, me-cache, middleware, multipart, participants-cache, platform-look, presence, qr,
                        #   program-grade, qualifying, qualifying-rescore, query-plan, rbac, recovery, registration-fields, sanitise, scanner-classify, schema-required,
-                       #   scheduler, scoring, self-enroll, session-index, session-tasks, sessions, settings, smtp-probe, smtp-settings, staff-compete, staff-teams, support,
+                       #   scheduler, scoring, self-enroll, session-index, session-tasks, sessions, settings, smtp-probe, smtp-settings, staff-compete, staff-teams, support, support-mail, support-watchdog,
                        #   connection-guard, troubleshoot,
                        #   build-info, backup-status, backups, backup-format, restore-apply,
                        #   task-fields, team-recipient, team-report-mail, team-reports, time, topics, user-tags, util, validate, watchdog, zip-writer —

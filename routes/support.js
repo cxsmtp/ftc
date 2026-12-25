@@ -31,6 +31,11 @@
 // events can read); the title and message are in the body. Mail off or a failed
 // send never fails the request: the answer's `emailed` says what went out.
 //
+// THE WATCHDOG'S CASES (lib/support-watchdog.js) have no requester: they are
+// in the team's queue only, named "The server's watchdog" (`opened_by:
+// "watchdog"`), and a team answer mails nobody but the rest of the team's
+// usual recipients (there is no requester to mail).
+//
 // AUDIT: every change is an ORPHANED `support` event (scope id: the request's
 // number) with the request context, naming the kind, priority and status, never
 // the title or a message.
@@ -39,19 +44,16 @@ const db = require("../db");
 const { requireParticipant, requireAdmin, requirePermission, rateLimit, destructiveAdminLimit, csrfProtection } = require("../lib/middleware");
 const { recordOrphanedAuditEvent, recordSettingsEvent, runTxnWithMirrorBuffer, reqContext, getAdminIdentity } = require("../lib/audit");
 const { isImpersonating } = require("../lib/impersonation");
-const { _runBoundedWithDeadline } = require("../lib/util");
-const { escapeHtml } = require("../lib/sanitise");
-const { getPlatformName } = require("../lib/settings");
-const { BASE_URL } = require("../lib/config");
 const { now } = require("../lib/time");
 const S = require("../lib/support");
+const { mailSupportChange: _mail } = require("../lib/support-mail");
+const { ACTOR_NAME: WATCHDOG_NAME } = require("../lib/support-watchdog");
 
 const NO_SUCH = { error: "No such request, or it is not yours to see.", code: "support_request_not_found" };
 const IMPERSONATION_REFUSED = {
   error: "Support requests are their owner's own. Return to your own account to raise or read one.",
   code: "impersonation_support_refused",
 };
-const MAIL_DEADLINE_MS = 10_000;
 
 // ── the reader ───────────────────────────────────────────────────────────────
 
@@ -88,6 +90,8 @@ function _summary(r, { viewerId = null } = {}) {
     status: r.status, status_label: S.STATUS_LABELS[r.status],
     created_at: r.created_at, updated_at: r.updated_at,
     mine: !!viewerId && r.requester_id === viewerId,
+    // No requester: the watchdog's own case (lib/support-watchdog.js).
+    ...(r.requester_id == null ? { opened_by: "watchdog" } : {}),
   };
 }
 
@@ -104,14 +108,14 @@ function _full(r, { viewerId = null, team = false, showsEmail = false } = {}) {
       // deleted author reads as "a former team member".
       name: m.from_team
         ? (m.author_id ? (nameOf(m.author_id) || "A former team member") : "Support team")
-        : (nameOf(m.author_id) || "The requester"),
+        : (r.requester_id == null ? WATCHDOG_NAME : (nameOf(m.author_id) || "The requester")),
     }));
   out.history = db.prepare("SELECT actor_id, status, created_at FROM support_status_history WHERE request_id=? ORDER BY id").all(r.id)
     .map(h => ({ at: h.created_at, status: h.status, status_label: S.STATUS_LABELS[h.status] || h.status }));
   out.message_count = out.conversation.length;
   out.can_reply = out.message_count < S.MAX_MESSAGES;
   if (team) {
-    const u = db.prepare("SELECT id, email, first_name, last_name, nickname FROM users WHERE id=?").get(r.requester_id);
+    const u = r.requester_id == null ? null : db.prepare("SELECT id, email, first_name, last_name, nickname FROM users WHERE id=?").get(r.requester_id);
     // The address only to a reader who may see people (`participants.view`), the
     // rule the staff-teams directory's `has_account` follows; the name to any
     // holder of support.manage, who answers in the app.
@@ -119,75 +123,6 @@ function _full(r, { viewerId = null, team = false, showsEmail = false } = {}) {
   }
   return out;
 }
-
-// ── email ────────────────────────────────────────────────────────────────────
-
-function _textHtml(text) {
-  return escapeHtml(text).replace(/\n/g, "<br/>");
-}
-
-/**
- * One mail to one recipient. `event`: created | message | status; `to`:
- * requester | team.
- */
-function _compose(request, { event, to, message, actorName }) {
-  const { buildEmail } = require("../lib/email");
-  const platform = getPlatformName();
-  const label = S.KINDS[request.kind].label;
-  const what = {
-    created: to === "team" ? "new request" : "we received your request",
-    message: to === "team" ? "new message" : "new reply",
-    status: `now ${S.STATUS_LABELS[request.status].toLowerCase()}`,
-  }[event];
-  const subject = `${platform} — ${label} ${request.id}: ${what}`;
-  const facts = `<p><strong>${escapeHtml(request.id)}</strong> · ${escapeHtml(label)}${request.priority ? ` · ${escapeHtml(S.PRIORITY_LABELS[request.priority])} priority` : ""} · ${escapeHtml(S.STATUS_LABELS[request.status])}</p>
-    <p><strong>${escapeHtml(request.subject)}</strong></p>`;
-  let lead;
-  if (event === "created" && to === "requester") lead = `<p>Thank you. We received your ${escapeHtml(label.toLowerCase())} and will answer here and by email.</p>`;
-  else if (event === "created") lead = `<p>${escapeHtml(actorName || "Someone")} raised a new ${escapeHtml(label.toLowerCase())}.</p>`;
-  else if (event === "message" && to === "team") lead = `<p>${escapeHtml(actorName || "The requester")} added a message.</p>`;
-  else if (event === "message") lead = `<p>The support team answered your request.</p>`;
-  else lead = `<p>Your request is now <strong>${escapeHtml(S.STATUS_LABELS[request.status])}</strong>.</p>`;
-  const quote = message ? `<blockquote style="margin:12px 0;padding:8px 12px;border-left:3px solid #ccc">${_textHtml(message)}</blockquote>` : "";
-  const { html, text } = buildEmail(platform, {
-    greeting: null,
-    body: lead + facts + quote,
-    linkUrl: `${BASE_URL}/?help=${encodeURIComponent(request.id)}`,
-    linkText: to === "team" ? "Open the request" : "Open your request",
-    fallbackNote: to === "team"
-      ? "You receive this because your role answers support requests."
-      : "Reply in the app, not to this email: replies to this address are not read.",
-  });
-  return { subject, html, text };
-}
-
-/**
- * Mail everyone this change concerns, never the actor. Waits at most 10 s, then
- * reports: { sent, failed, deferred, mail_off }.
- */
-async function _mail(request, event, { fromTeam = false, actorId = null, message = null, actorName = null } = {}) {
-  const { sendEmailLogged, mailConfigured } = require("../lib/email");
-  const jobs = [];
-  if (event === "created" || ((event === "message" || event === "status") && fromTeam)) {
-    const u = db.prepare("SELECT id, email FROM users WHERE id=?").get(request.requester_id);
-    if (u && u.email && (event === "created" || u.id !== actorId)) jobs.push(["requester", u]);
-  }
-  if (!fromTeam && event !== "status") {
-    for (const m of S.supportTeam(db)) if (m.id !== actorId && m.email) jobs.push(["team", m]);
-  }
-  const out = { sent: 0, failed: 0, deferred: false, mail_off: !mailConfigured() };
-  if (!jobs.length) return out;
-  const tasks = jobs.map(([to, u]) => async () => {
-    const mail = _compose(request, { event, to, message, actorName });
-    let ok = false;
-    try { ok = await sendEmailLogged(u.id, { to: u.email, ...mail }, "support_request", { competitionId: null }); } catch (_) { ok = false; }
-    if (ok) out.sent++; else out.failed++;
-  });
-  const r = await _runBoundedWithDeadline(tasks, 4, MAIL_DEADLINE_MS);
-  out.deferred = !!r.deferred;
-  return out;
-}
-
 
 // ── routes ───────────────────────────────────────────────────────────────────
 
@@ -275,7 +210,7 @@ module.exports = function register(app) {
     const names = new Map();
     const nameOf = (id) => { if (!names.has(id)) names.set(id, S.personName(db, id)); return names.get(id); };
     res.json({
-      requests: rows.map(r => ({ ..._summary(r, { viewerId: me }), message_count: r.message_count, requester_name: nameOf(r.requester_id) })),
+      requests: rows.map(r => ({ ..._summary(r, { viewerId: me }), message_count: r.message_count, requester_name: r.requester_id == null ? WATCHDOG_NAME : nameOf(r.requester_id) })),
       statuses: S.STATUSES.map(id => ({ id, label: S.STATUS_LABELS[id] })),
       kinds: Object.entries(S.KINDS).map(([id, k]) => ({ id, label: k.label })),
       priorities: S.PRIORITIES.map(id => ({ id, label: S.PRIORITY_LABELS[id] })),
@@ -296,7 +231,9 @@ module.exports = function register(app) {
     const me = _teamActorId(req);
     // Someone on the team answering their OWN request writes as its requester:
     // their reply moves its status as any requester's does, and the team hears of it.
-    const fromTeam = r0.requester_id !== me;
+    // A watchdog case has no requester: every answer on it is the team's (the
+    // built-in account's own id is null too, so compare only a real requester).
+    const fromTeam = r0.requester_id == null || r0.requester_id !== me;
     let out = null;
     const txn = db.transaction(() => {
       const r = S.getRequest(db, r0.id);

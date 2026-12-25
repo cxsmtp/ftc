@@ -522,6 +522,10 @@ export async function fetchAnalytics(){
   // first paint after aggregates arrive. Graceful-degrade via the
   // `if(!window.echarts)` guards inside the renderers if the load failed.
   await echartsP;
+  // …and again after the chart library: its load can outlast a newer query or
+  // the prompt (which cancels whatever is in flight), and painting then would
+  // put the abandoned event's figures over what the admin now sees.
+  if(mySeq!==S._analyticsFetchSeq)return;
   renderAnalyticsSummary(data);
   renderAnalyticsTable(data);
 }
@@ -553,6 +557,9 @@ function _analyticsShowTableCard(show){
 // The unscoped entry state: a prompt, two actions, and a line saying what
 // platform-wide would actually cover. NO request is issued.
 export function _renderAnalyticsPrompt(){
+  // The prompt answers "nothing chosen": a read still in flight for an earlier
+  // scope must not land on it.
+  ++S._analyticsFetchSeq;
   _analyticsState.lastResponse=null;
   _analyticsShowTableCard(false);
   setSafeHtml(document.getElementById('analytics-summary'), `
