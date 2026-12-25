@@ -13,6 +13,10 @@ is sometimes newer than the top entry.
 - **The watchdog opens a support case.** For the support team: a health check still failing after three checks becomes a High case on the Support page.
 - **Closed when it works again.** For the support team: the watchdog notes when the check passes, and closes the case if nobody has touched it.
 
+### Fixed
+
+- **Analytics no longer shows the last event's figures by mistake.** For admins: opening Analytics from the sidebar right after an event's Analytics could show that event instead of asking what to measure.
+
 ## 9.10.0 — 21 December 2026
 
 ### New and changed

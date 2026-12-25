@@ -163,3 +163,57 @@ test.describe("v8.1.0 — Analytics opens unscoped", () => {
     await expect(page.locator("#analytics-summary")).not.toContainText("Choose what to measure");
   });
 });
+
+// A read still waiting on the chart library when the admin moves on must not
+// paint its event over the prompt (analytics-admin.js: the stale check after
+// the library, and the prompt cancelling a read in flight). Seen under load as
+// this file's SIDEBAR test failing; here the library is HELD so the order is
+// certain, and the CONTROL is the same read let through with nothing chosen
+// since, which does paint.
+test.describe("a late answer never paints over the prompt", () => {
+  async function setup(page, label) {
+    const { api, csrf: c0 } = await freshCtx();
+    const lr = await api.post("/api/login", { headers: H(c0), data: { email: "superadmin", password: getSuperadminPass() } });
+    expect(lr.ok()).toBeTruthy();
+    const csrf = (await (await api.get("/api/csrf-token")).json()).csrfToken;
+    const cr = await api.post("/api/admin/competitions", { headers: H(csrf), data: {
+      name: `${TAG} ${label}`, start_time: new Date(Date.now() - 3600e3).toISOString(), duration_minutes: 600, timezone: "UTC" } });
+    expect(cr.ok(), await cr.text()).toBeTruthy();
+    const comp = (await cr.json()).competition;
+    await api.dispose();
+    let release; const held = new Promise((r) => { release = r; });
+    let asked = false;
+    await page.route(/\/vendor\/echarts\.min\.js/, async (route) => { asked = true; await held; await route.continue(); });
+    const answered = [];
+    page.on("response", (r) => { if (r.url().includes("/api/admin/analytics/challenges")) answered.push(new URL(r.url()).searchParams.get("competitionId")); });
+    await adminLogin(page);
+    await clickTab(page, "Events");
+    await page.evaluate((c) => window.openEventWorkspace(c.id, c.name), comp);
+    await expect.poll(() => page.evaluate(() => window.S.adminSelectedCompetitionId)).toBe(comp.id);
+    await page.locator("#ws-tabs [data-section='admin-analytics-tab']").evaluate((el) => el.click());
+    await expect.poll(() => answered.includes(comp.id), { message: "PRECONDITION: the event's read was answered", timeout: 10000 }).toBe(true);
+    await expect.poll(() => asked, { message: "PRECONDITION: the chart library is being held" }).toBe(true);
+    return { comp, release };
+  }
+  const painted = (page) => page.evaluate(() => document.querySelectorAll("#analytics-summary .analytics-prompt").length === 0
+    && (document.getElementById("analytics-summary")?.textContent || "").trim().length > 0);
+
+  test("the sidebar's prompt stays when the held read finishes", async ({ page }) => {
+    const { release } = await setup(page, "Late paint");
+    await rawOpenAnalytics(page);
+    await expect(page.locator("#analytics-summary")).toContainText("Choose what to measure");
+    release();
+    await expect.poll(() => page.evaluate(() => !!window.echarts), { message: "the library arrived" }).toBe(true);
+    // The read resumes in the library's load callback; two painted frames on,
+    // any paint it would make has been made.
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+    await expect(page.locator("#analytics-summary")).toContainText("Choose what to measure");
+    expect(await painted(page), "nothing painted over the prompt").toBe(false);
+  });
+
+  test("CONTROL: with nothing chosen since, the held read does paint", async ({ page }) => {
+    const { release } = await setup(page, "Late paint control");
+    release();
+    await expect.poll(() => painted(page), { message: "the event's figures painted", timeout: 10000 }).toBe(true);
+  });
+});
